@@ -1,9 +1,9 @@
 import pytest
-from fakes import FakeJudge
 
 from app.models import Relation
 from app.write.values import normalise, relation, rule_relation
 from factories import predicate
+from fakes import FakeJudge
 
 
 @pytest.mark.case("VAL-VERSION-NORMALISE")
