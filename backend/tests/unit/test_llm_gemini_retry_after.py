@@ -119,8 +119,16 @@ def test_header_wins_over_retry_info_in_the_parser():
         (None, [{"@type": "type.googleapis.com/google.rpc.Help", "retryDelay": "9s"}]),
         (None, "not-a-list"),
     ],
-    ids=["none", "empty", "garbage-header", "negative-header", "negative-delay",
-         "garbage-delay", "other-detail-type", "garbage-details"],
+    ids=[
+        "none",
+        "empty",
+        "garbage-header",
+        "negative-header",
+        "negative-delay",
+        "garbage-delay",
+        "other-detail-type",
+        "garbage-details",
+    ],
 )
 def test_missing_garbage_or_negative_hints_give_none(headers, details):
     assert parse_retry_after(headers, details, now=NOW) is None
