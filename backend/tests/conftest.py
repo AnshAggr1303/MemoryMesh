@@ -61,3 +61,52 @@ def empty_schema(run_db: Callable[[Callable[[Any], Awaitable[Any]]], Any]) -> No
                 await s.run(f"DROP INDEX `{r['name']}` IF EXISTS")
 
     run_db(_drop)
+
+
+# ---- graph seeding helpers for apply/read integration tests ----
+@pytest.fixture
+def clean_graph(run_db: Callable[[Callable[[Any], Awaitable[Any]]], Any]) -> None:
+    """Empty the test DB, then make sure the schema constraints exist."""
+    from app.graph.db import apply_schema
+
+    async def _clean(driver: Any) -> None:
+        async with driver.session() as s:
+            await (await s.run("MATCH (n) DETACH DELETE n")).consume()
+        await apply_schema(driver)
+
+    run_db(_clean)
+
+
+@pytest.fixture
+def seed_base(
+    run_db: Callable[[Callable[[Any], Awaitable[Any]]], Any], clean_graph: None
+) -> Callable[..., None]:
+    """Create the Entity e1 and Episode(s) that apply() expects to exist, plus optional facts."""
+    from factories import episode, node_props
+
+    def _seed(episodes: list[Any] | None = None, facts: list[Any] | None = None) -> None:
+        async def _go(driver: Any) -> None:
+            async with driver.session() as s:
+                await (
+                    await s.run(
+                        "CREATE (:Entity {id:'e1', name:'payments-api', "
+                        "name_norm:'payments-api', aliases:[]})"
+                    )
+                ).consume()
+                for ep in episodes or [episode()]:
+                    props = node_props(ep)
+                    props["status"] = "done"
+                    await (await s.run("CREATE (ep:Episode) SET ep = $p", p=props)).consume()
+                for f in facts or []:
+                    await (
+                        await s.run(
+                            "MATCH (e:Entity {id:$eid}) CREATE (f:Fact) SET f = $p "
+                            "CREATE (f)-[:ABOUT]->(e)",
+                            eid=f.entity_id,
+                            p=node_props(f),
+                        )
+                    ).consume()
+
+        run_db(_go)
+
+    return _seed

@@ -756,3 +756,15 @@ ENG-MISSING-REL-DISPUTES:
   given: "rels has no entry for the anchor"
   when: "decide()"
   then: "DISPUTE (R7), not KeyError: never overwrite on missing information"
+DB-APPLY-ROLLBACK:
+  task: "2.1"
+  kind: edge
+  given: "3.10 current in the graph"
+  when: "a SUPERSEDE plan with an unknown edge type is applied"
+  then: "ValueError, and the graph has no new Fact or Decision; 3.10 is still current with no valid_to (the whole plan rolled back)"
+DB-APPLY-MISSING-REFS:
+  task: "2.1"
+  kind: edge
+  given: "a plan that creates a fact for an unknown entity, or an unknown episode"
+  when: "applied"
+  then: "LookupError and no fact exists: nothing is silently skipped"
