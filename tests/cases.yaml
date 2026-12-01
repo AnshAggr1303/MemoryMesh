@@ -494,6 +494,60 @@ VAL-JUDGE-CACHED:
   given: "the same (predicate, old, new) judged once"
   when: "judged again"
   then: "no second LLM call"
+RES-VECTOR-THRESHOLD-BOUNDARY:
+  task: "3.3"
+  kind: edge
+  given: "entity payments-api; one name at cosine 0.85 and another at cosine 0.84"
+  when: "resolve() each"
+  then: "0.85 matches the existing entity (>= ENTITY_MATCH); 0.84 creates a new entity"
+RES-ALIAS-BEFORE-VECTOR:
+  task: "3.3"
+  kind: edge
+  given: "entity payments-api with alias 'payments-svc'"
+  when: "resolve('payments-svc') and resolve('payments-api') with an embedder"
+  then: "both match by alias and the embedder is never called"
+RES-NO-EMBEDDER-ALIAS-OR-CREATE:
+  task: "3.3"
+  kind: edge
+  given: "embed=None"
+  when: "resolve() a known alias, then an unknown name"
+  then: "alias matches; unknown name creates a new entity; no error"
+RES-NEW-ENTITY-STORES-EMBEDDING:
+  task: "3.3"
+  kind: edge
+  given: "a new entity created with an embedder"
+  when: "a later, similar name is resolved"
+  then: "the created entity stores the embedding of its name, so the later name matches it by vector"
+RES-EMBED-FAILURE-PROPAGATES:
+  task: "3.3"
+  kind: edge
+  given: "no alias hit and an embedder that raises LLMError"
+  when: "resolve()"
+  then: "the LLMError is raised and no entity is created (never a silent duplicate)"
+VAL-JUDGE-FAILURE-NOT-CACHED:
+  task: "3.3"
+  kind: edge
+  given: "a judge call that raises"
+  when: "the same (predicate, old, new) is judged again"
+  then: "the exception propagated the first time, nothing was cached, and the inner judge is asked again"
+VAL-JUDGE-CACHE-KEY-DIRECTED:
+  task: "3.3"
+  kind: edge
+  given: "(predicate, old, new) judged once"
+  when: "(predicate, new, old) is judged, and 'PG16 ' is judged after 'pg16'"
+  then: "the reversed pair is a different key (second call made); values are normalised so 'PG16 ' and 'pg16' share one entry"
+VAL-JUDGE-LLM-PROMPT:
+  task: "3.3"
+  kind: rule
+  given: "LLMJudge over a fake client"
+  when: "judged for a registry predicate, old and new"
+  then: "the spec 2D prompt carries predicate name, description, value type, old, new and the five relations; the spec 2D schema is passed to generate_json; the model's dict is returned untouched"
+GOLD-REAL-LLM-REPLAY:
+  task: "3.3"
+  kind: golden
+  given: "the seed replayed through the real pipeline (LLMExtractor, CachingJudge(LLMJudge), client.embed) from the recorded LLM cache, no key, no USE_FAKES"
+  when: "E1-E11 are added in order"
+  then: "every episode is done, decisions per seed episode equal expected.yaml and the final graph has 10 facts (E2 is a strict expected-fail while the recording holds a draw that missed the foo claim; the other 10 episodes and 9 facts are asserted)"
 EVT-ORDERED-SEQ:
   task: "3.4"
   kind: rule

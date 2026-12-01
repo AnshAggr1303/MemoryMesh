@@ -8,7 +8,7 @@ import hashlib
 import json
 from typing import Any
 
-from app.models import Episode
+from app.models import Episode, Predicate
 from app.registry import Registry
 
 EXTRACT_SYSTEM = """\
@@ -116,3 +116,49 @@ def prompt_fingerprint(registry: Registry) -> str:
         EXTRACT_SYSTEM + _USER_TEMPLATE + json.dumps(extract_schema(registry), sort_keys=True)
     )
     return hashlib.sha256(material.encode()).hexdigest()[:8]
+
+
+VALUE_RELATION_SYSTEM = """\
+You compare two values of the same property of the same thing and say how they relate.
+You do not decide which one is true. Answer with JSON only.
+"""
+
+# The spec's Entity line is left out on purpose: the judge's cache key has no entity (spec 2D).
+_JUDGE_USER_TEMPLATE = """\
+Property: {predicate} — {description} (value type: {value_type})
+Existing value: "{old}"
+New value: "{new}"
+
+Pick exactly one relation:
+- same: both values mean the same thing ("PG16" vs "Postgres 16")
+- refines: the new value is a more specific form of the existing one ("EU" -> "eu-west-1")
+- generalizes: the new value is a less specific form of the existing one
+- different: both cannot be true of this property at the same time
+- compatible: both can be true at the same time (they are not alternatives)
+If you are not sure, give a low confidence instead of guessing.
+"""
+
+
+def build_judge_user(predicate: Predicate, old: str, new: str) -> str:
+    return _JUDGE_USER_TEMPLATE.format(
+        predicate=predicate.name,
+        description=predicate.description,
+        value_type=predicate.value_type,
+        old=old,
+        new=new,
+    )
+
+
+def judge_schema() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "relation": {
+                "type": "string",
+                "enum": ["same", "refines", "generalizes", "different", "compatible"],
+            },
+            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+            "reason": {"type": "string", "maxLength": 200},
+        },
+        "required": ["relation", "confidence", "reason"],
+    }

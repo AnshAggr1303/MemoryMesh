@@ -1,5 +1,6 @@
 """Value normalisation and relation (spec 2D). Rules are PURE; only `relation` may call a judge."""
 
+import copy
 import math
 import re
 from typing import Any, Protocol
@@ -81,3 +82,25 @@ async def relation(
     if rel not in _JUDGE_RELATIONS or confidence < min_conf:
         return Relation.unclear, verdict
     return rel, verdict
+
+
+class CachingJudge:
+    """Asks the inner judge once per (predicate, old, new); a failed call is never remembered.
+
+    The key is directed (refines is not generalizes) and uses normalised values. Kept in memory:
+    the set of distinct string pairs is small, and the LLM client caches the answers on disk.
+    """
+
+    def __init__(self, inner: Judge) -> None:
+        self._inner = inner
+        self._seen: dict[tuple[str, str, str], dict[str, Any]] = {}
+
+    async def __call__(self, predicate: Predicate, old: str, new: str) -> dict[str, Any]:
+        key = (
+            predicate.name,
+            normalise(old, predicate.value_type),
+            normalise(new, predicate.value_type),
+        )
+        if key not in self._seen:
+            self._seen[key] = await self._inner(predicate, old, new)
+        return copy.deepcopy(self._seen[key])  # callers must not be able to edit the cache
