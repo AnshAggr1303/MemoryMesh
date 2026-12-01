@@ -678,3 +678,81 @@ TIME-RELATIVE-NUMBER-WORDS:
   given: "'two months ago', anchor 2026-04-02; and 'Saturday' / 'last weekend'"
   when: "resolve_relative()"
   then: "2026-02-01 month; the word fragments do not match today or last week"
+ENG-R5-REVIVE-STILL-REJECTED:
+  task: "1.3"
+  kind: edge
+  given: "rejected 3.10 at 0.30 from 'priya'; current 3.12 at 0.995; independent source claims 3.10 at 0.50"
+  when: "decide()"
+  then: "combined 0.65 still loses the gap: REJECT (R6), stored rejected at 0.65"
+ENG-R3-EARLIER-NOT-COMPARABLE-NO-MOVE:
+  task: "1.3"
+  kind: edge
+  given: "same value, claim time overlaps E.valid_from's precision window"
+  when: "decide()"
+  then: "DUPLICATE, but valid_from is not moved"
+TL-SPLIT-BEFORE-FIRST:
+  task: "1.3"
+  kind: edge
+  given: "t before F1, t_end None or after F1.valid_from"
+  when: "resplit()"
+  then: "N = [t, F1.valid_from), no updates, F1 untouched"
+TL-SPLIT-IN-GAP:
+  task: "1.3"
+  kind: edge
+  given: "t in a gap between two facts"
+  when: "resplit()"
+  then: "N = [t, min(t_end, next.valid_from)), no updates"
+VAL-JUDGE-EXCEPTION-UNCLEAR:
+  task: "1.3"
+  kind: edge
+  given: "the judge raises (timeout or bad output)"
+  when: "relation()"
+  then: "unclear with no verdict, so the engine disputes instead of guessing"
+VAL-NUMBER-NORMALISE:
+  task: "1.3"
+  kind: edge
+  given: "'15.0' and '15' as numbers"
+  when: "normalise()"
+  then: "both '15'"
+VAL-BOOL-NORMALISE:
+  task: "1.3"
+  kind: edge
+  given: "yes / No / TRUE / false"
+  when: "normalise()"
+  then: "'true', 'false', 'true', 'false'"
+ENG-R8-REFINE-KEEPS-CLOSED-INTERVAL:
+  task: "1.3"
+  kind: edge
+  given: "closed 3.10 [Jan 1, Mar 2) and open 3.12 from Mar 2; claim 3.10.4 at Feb 1 refines 3.10"
+  when: "decide()"
+  then: "REFINE: the new fact keeps E's valid_to (Mar 2) and is historical, so no second open fact appears"
+ENG-R11-CLOSES-WHOLE-DISPUTED-PAIR:
+  task: "1.3"
+  kind: edge
+  given: "disputed pair A, B both open from Mar 20; a later comparable claim with a different value"
+  when: "decide()"
+  then: "SUPERSEDE closes both at t (historical), one SUPERSEDES edge each, both queued for propagation (spec 1.4)"
+ENG-R11-BOUNDED-CLAIM-KEEPS-TAIL:
+  task: "1.3"
+  kind: edge
+  given: "open fact from Jan 1; a claim with t=Feb 15 and valid_to=Feb 20 and a different value"
+  when: "decide()"
+  then: "BACKFILL 3-way split: N [Feb 15, Feb 20) historical, copy of E from Feb 20 stays open and current; key is never left without a current fact"
+ENG-R6-GAP-FLOAT-BOUNDARY:
+  task: "1.3"
+  kind: edge
+  given: "existing 0.85 vs claim 0.55 (gap 0.29999999999999993 in floats)"
+  when: "decide()"
+  then: "REJECT: a gap of exactly 0.30 counts as >= REJECT_GAP"
+VAL-NUMBER-NONFINITE:
+  task: "1.3"
+  kind: edge
+  given: "'nan', 'inf', '-inf', '1e400' as numbers"
+  when: "normalise()"
+  then: "returned as text, never raises; they are not numerically equal to anything"
+ENG-MISSING-REL-DISPUTES:
+  task: "1.3"
+  kind: edge
+  given: "rels has no entry for the anchor"
+  when: "decide()"
+  then: "DISPUTE (R7), not KeyError: never overwrite on missing information"
