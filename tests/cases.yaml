@@ -1056,3 +1056,9 @@ EXT-SAMPLING-ERROR-WARNING:
   given: "a report in which some samples failed with an LLM error (rate limit, outage) rather than a wrong answer"
   when: "the report is rendered"
   then: "it says so plainly and that the pass rates understate the model, and suggests a larger --delay; a report with no errors carries no such warning"
+EXT-SAMPLING-REPORT-HONEST:
+  task: "3.2"
+  kind: rule
+  given: "a sampling report"
+  when: "it is rendered"
+  then: "it says the counts are indicative, not estimates, for so few samples; the error warning names every kind of LLM error (rate limit, outage, unusable answer) so a model failure is not blamed on the service; and backticks or newlines in episode text or problem lines cannot break the table or the code spans"

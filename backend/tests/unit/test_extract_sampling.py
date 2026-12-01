@@ -384,3 +384,35 @@ def test_report_warns_when_samples_failed_from_errors_and_not_otherwise() -> Non
         prompt_id="00000000",
     )
     assert "understate" not in clean, "wrong answers are not errors: no warning"
+
+
+@pytest.mark.case("EXT-SAMPLING-REPORT-HONEST")
+def test_report_says_small_samples_give_indicative_counts_not_estimates() -> None:
+    r = report()
+    assert "indicative counts, not estimates" in r
+    assert "3 samples per episode" in r, "the caveat names the actual N"
+
+
+@pytest.mark.case("EXT-SAMPLING-REPORT-HONEST")
+def test_error_warning_covers_unusable_answers_as_well_as_rate_limits() -> None:
+    note = next(ln for ln in report().splitlines() if "understate" in ln)
+    for kind in ("rate limit", "outage", "unusable answer"):
+        assert kind in note, f"the warning must not blame the service only: add {kind!r}"
+
+
+@pytest.mark.case("EXT-SAMPLING-REPORT-HONEST")
+def test_backticks_and_newlines_cannot_break_the_table_or_the_code_spans() -> None:
+    nasty = sampling(
+        "E9",
+        "has `ticks`\nand a newline | and a pipe",
+        [miss("missing: weird `value`\nwith newline"), OK, OK],
+    )
+    r = render_report(
+        [nasty], model="m", samples=3, generated_on=date(2026, 12, 2), prompt_id="00000000"
+    )
+    row = [ln for ln in r.splitlines() if ln.startswith("|") and " E9 " in ln]
+    assert len(row) == 1, "episode text with a newline stays on one table row"
+    assert "`" not in row[0], "a backtick in the text is neutralised"
+    weird = [ln for ln in r.splitlines() if "weird" in ln]
+    assert len(weird) == 1, "a newline in a problem line must not split it"
+    assert weird[0].count("`") == 2, "exactly one code span: the line's own backticks are removed"
