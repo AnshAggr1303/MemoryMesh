@@ -29,6 +29,7 @@ class Thresholds:
     DEP_FACTOR: float = 0.50  # confidence multiplier for dependents
     DEP_DEPTH: int = 3  # max DEPENDS_ON hops
     STALE_FLOOR: float = 0.30  # a dependent below this becomes stale
+    GAP_EPS: float = 1e-9  # float slack so 0.85 - 0.55 still counts as a 0.30 gap
 
 
 THRESHOLDS = Thresholds()

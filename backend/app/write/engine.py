@@ -25,6 +25,7 @@ from app.write.timeline import resplit
 from app.write.timeparse import comparable
 from app.write.values import normalise
 
+_CLAIM_END = object()  # sentinel: "use the claim's own valid_to"
 LIVE = (FactStatus.current, FactStatus.historical, FactStatus.disputed)
 _AGREE = (Relation.same, Relation.refines, Relation.generalizes)
 
@@ -47,6 +48,7 @@ class _Ctx:
         status: FactStatus,
         *,
         valid_from: object = None,
+        valid_to: object = _CLAIM_END,
         confidence: float | None = None,
         precision: Precision | None = None,
     ) -> Fact:
@@ -60,7 +62,7 @@ class _Ctx:
             value_norm=value_norm,
             context=c.context,
             valid_from=valid_from or self.t,  # type: ignore[arg-type]
-            valid_to=c.valid_to,
+            valid_to=c.valid_to if valid_to is _CLAIM_END else valid_to,  # type: ignore[arg-type]
             precision=precision or c.precision,
             time_basis=c.time_basis,
             recorded_at=self.ep.ingested_at,
@@ -101,12 +103,9 @@ def _contains(f: Fact, t: object) -> bool:
     return f.valid_from <= t and (f.valid_to is None or t < f.valid_to)  # type: ignore[operator]
 
 
-def _coexist(
-    x: _Ctx, rule: str, reason: str, e: Fact | None = None, gap: float | None = None
-) -> Plan:
+def _coexist(x: _Ctx, rule: str, reason: str) -> Plan:
     n = x.new_fact(FactStatus.current)
-    dtype = DecisionType.COEXIST
-    return Plan(decision=x.decision(dtype, rule, reason, new=n), create=[n])
+    return Plan(decision=x.decision(DecisionType.COEXIST, rule, reason, new=n), create=[n])
 
 
 def _duplicate(x: _Ctx, rule: str, e: Fact, rel: Relation) -> Plan:
@@ -143,16 +142,21 @@ def _dispute(x: _Ctx, rule: str, e: Fact, rel: Relation, gap: float | None, why:
     )
 
 
-def _after_gate(x: _Ctx, e: Fact, same_ctx: list[Fact], rel: Relation, gap: float | None) -> Plan:
+def _after_gate(
+    x: _Ctx, e: Fact, anchors: list[Fact], same_ctx: list[Fact], rel: Relation, gap: float | None
+) -> Plan:
     """Rules R7-R12: the claim survived the trust gate, now time and value decide."""
     if rel is Relation.unclear:
         return _dispute(
             x, "R7", e, rel, gap, "Judge unsure how the values relate: never overwrite on a guess"
         )
     if rel is Relation.refines and x.t >= e.valid_from:
+        # Inherit E's whole window: a refinement of a closed fact must not reopen the key.
+        end = e.valid_to if x.claim.valid_to is None else x.claim.valid_to
         n = x.new_fact(
-            FactStatus.current,
+            FactStatus.current if end is None else FactStatus.historical,
             valid_from=e.valid_from,
+            valid_to=end,
             confidence=noisy_or(e.confidence, x.conf),
         )
         return Plan(
@@ -187,26 +191,33 @@ def _after_gate(x: _Ctx, e: Fact, same_ctx: list[Fact], rel: Relation, gap: floa
         return _dispute(
             x, "R10", e, rel, gap, "Different values with overlapping time windows: order unknown"
         )
-    if e.valid_to is None and x.t > e.valid_from:
-        n = x.new_fact(FactStatus.current if x.claim.valid_to is None else FactStatus.historical)
+    if e.valid_to is None and x.t > e.valid_from and x.claim.valid_to is None:
+        # A disputed pair has two open facts; a later change closes both (spec 1.4).
+        closing = [a for a in anchors if a.valid_to is None and x.t > a.valid_from] or [e]
+        n = x.new_fact(FactStatus.current)
+        closed = {"valid_to": x.t, "status": FactStatus.historical.value}
         return Plan(
             decision=x.decision(
                 DecisionType.SUPERSEDE,
                 "R11",
                 "Later change replaces the open fact",
                 new=n,
-                affected=[e.id],
+                affected=[a.id for a in closing],
                 rel=rel,
                 gap=gap,
             ),  # fmt: skip
             create=[n],
-            update={e.id: {"valid_to": x.t, "status": FactStatus.historical.value}},
-            edges=[(n.id, "SUPERSEDES", e.id)],
-            propagate_from=[e.id],
+            update={a.id: dict(closed) for a in closing},
+            edges=[(n.id, "SUPERSEDES", a.id) for a in closing],
+            propagate_from=[a.id for a in closing],
         )
     # R12: the claim lands in the past, so the timeline is re-split and N is historical.
     n0 = x.new_fact(FactStatus.historical)
-    created, updates = resplit(same_ctx, n0)
+    try:
+        created, updates = resplit(same_ctx, n0)
+    except ValueError:
+        # Two anchors, one still open: the order is not known well enough to split.
+        return _dispute(x, "R10", e, rel, gap, "Cannot place the claim in the timeline: disputed")
     edges = [(c.id, "SPLIT_FROM", fid) for c in created[1:] for fid in updates]
     return Plan(
         decision=x.decision(
@@ -296,7 +307,7 @@ def decide(
     else:
         e, gap = candidates[0], None  # no anchor, nothing to out-vote
 
-    if gap is not None and gap >= cfg.REJECT_GAP:
+    if gap is not None and gap + cfg.GAP_EPS >= cfg.REJECT_GAP:
         n = x.new_fact(FactStatus.rejected)
         return Plan(
             decision=x.decision(
@@ -312,7 +323,8 @@ def decide(
             edges=[(n.id, "REJECTED_BY", e.id)],
         )
 
-    plan = _after_gate(x, e, same_ctx, rels[e.id], gap)
+    # A missing relation means we know too little: dispute, never overwrite on a guess.
+    plan = _after_gate(x, e, anchors, same_ctx, rels.get(e.id, Relation.unclear), gap)
     if revived is None:
         return plan
 

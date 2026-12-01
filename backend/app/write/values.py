@@ -1,5 +1,6 @@
 """Value normalisation and relation (spec 2D). Rules are PURE; only `relation` may call a judge."""
 
+import math
 import re
 from typing import Any, Protocol
 
@@ -32,6 +33,8 @@ def normalise(value: str, value_type: str) -> str:
             num = float(text)
         except ValueError:
             return text
+        if not math.isfinite(num):
+            return text  # nan/inf/1e400 are not comparable numbers
         return str(int(num)) if num == int(num) else repr(num)
     if value_type == "bool":
         return "true" if text in _TRUE else "false" if text in _FALSE else text

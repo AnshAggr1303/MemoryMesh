@@ -31,26 +31,26 @@ def resplit(timeline: list[Fact], new: Fact) -> tuple[list[Fact], dict[str, dict
         n = new.model_copy(update={"valid_to": min(bounds) if bounds else None, **historical})
         return [n], {}
 
-    if anchor.valid_to is None:
+    end = anchor.valid_to
+    if end is None and t_end is None:
         raise ValueError("t falls in an open interval: that is R11 SUPERSEDE, not a backfill")
 
-    end = anchor.valid_to
     n = new.model_copy(
-        update={"valid_to": min(t_end, end) if t_end is not None else end, **historical}
+        update={"valid_to": t_end if end is None else min(t_end or end, end), **historical}
     )
     created = [n]
-    if t_end is not None and t_end < end:
-        # 3-way: the rest of E survives as a copy, so no history is lost.
-        copy = anchor.model_copy(
-            update={
-                "id": f"{anchor.id}~{new.id}",
-                "valid_from": t_end,
-                "valid_to": end,
-                **historical,
-            }
-        )
-        created.append(copy)
-    return created, {anchor.id: {"valid_to": t}}
+    updates: dict[str, Any] = {anchor.id: {"valid_to": t}}
+    if end is None:
+        # Bounded claim on the open fact: the fact must survive after t_end, so E is not lost.
+        updates[anchor.id]["status"] = FactStatus.historical
+        tail = {"valid_from": t_end, "valid_to": None, "status": anchor.status}
+    elif t_end is not None and t_end < end:
+        tail = {"valid_from": t_end, "valid_to": end, **historical}
+    else:
+        return created, updates
+    # 3-way: the rest of E survives as a copy, so no history is lost.
+    created.append(anchor.model_copy(update={"id": f"{anchor.id}~{new.id}", **tail}))
+    return created, updates
 
 
 def supersedes_chain(timeline: list[Fact]) -> list[tuple[str, str, str]]:
