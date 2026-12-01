@@ -840,3 +840,9 @@ GOLD-REPLAY-DETERMINISTIC:
   given: "the seed replayed twice, with the graph wiped in between"
   when: "both replays finish"
   then: "identical fact snapshot (key, context, value, dates, status, confidence, needs_review) and identical decisions per seed episode: the replay has no hidden nondeterminism"
+DB-DATETIME-ROUNDTRIP-OFFSET:
+  task: "2.4"
+  kind: regression
+  given: "a timestamp that Neo4j hands back with a zone-id timezone ('UTC') and that is written back (REFINE inherits valid_from)"
+  when: "it is read with to_native and written again"
+  then: "always a fixed UTC offset (datetime.UTC), never a zone id: otherwise the same instant is stored in two representations and Neo4j's = / <= treat it as a different value at exact boundaries (found by GOLD-ASOF-BOUNDARIES at Mar 2)"
