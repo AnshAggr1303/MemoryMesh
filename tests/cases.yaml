@@ -978,3 +978,9 @@ EXT-SEED-REPLAY-OFFLINE:
   given: "the recorded real-LLM answers in seed/llm_cache.jsonl, no key, no network"
   when: "all 11 seed episodes are extracted and compared with seed_claims.yaml"
   then: "at least 10 of 11 episodes match: the done-when of task 3.2, kept alive in CI without any key"
+EXT-WIRING-USES-LLM-WHEN-KEYED:
+  task: "3.2"
+  kind: edge
+  given: "no USE_FAKES and no injected extractor, but a GEMINI_API_KEY is configured"
+  when: "the app starts"
+  then: "the worker's extractor is the real LLMExtractor; with no key (or USE_FAKES=1) it is not, so /memory/add answers 503 or uses the fakes"
