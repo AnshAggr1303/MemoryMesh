@@ -283,3 +283,46 @@ def test_llm_thresholds_have_spec_values():
     c = THRESHOLDS
     assert (c.LLM_TEMPERATURE, c.LLM_MAX_ATTEMPTS, c.LLM_BACKOFF_S) == (0.0, 3, 0.5)
     assert (c.EMBED_DIM, c.LLM_TIMEOUT_S) == (768, 60.0)
+
+
+@pytest.mark.case("LLM-CACHE-SINGLE-FLIGHT-FOLLOWER-CANCELLED")
+async def test_cancelling_a_follower_does_not_break_the_leader(tmp_path):
+    t = FakeTransport()
+    t.delay = 0.05
+    c = make_client(tmp_path, t)
+    leader = asyncio.create_task(c.generate_json("s", "u", SCHEMA))
+    await asyncio.sleep(0.01)
+    follower = asyncio.create_task(c.generate_json("s", "u", SCHEMA))
+    await asyncio.sleep(0.01)
+    follower.cancel()
+    assert await leader == {"ok": True}, "the leader must not inherit the follower's cancel"
+    with pytest.raises(asyncio.CancelledError):
+        await follower
+    assert t.calls == 1, "still one request, and the answer was cached"
+    assert await c.generate_json("s", "u", SCHEMA) == {"ok": True} and t.calls == 1
+
+
+@pytest.mark.case("LLM-CACHE-SINGLE-FLIGHT-LEADER-CANCELLED")
+async def test_cancelling_the_leader_does_not_cancel_followers(tmp_path):
+    t = FakeTransport()
+    t.delay = 0.05
+    c = make_client(tmp_path, t)
+    leader = asyncio.create_task(c.generate_json("s", "u", SCHEMA))
+    await asyncio.sleep(0.01)
+    follower = asyncio.create_task(c.generate_json("s", "u", SCHEMA))
+    await asyncio.sleep(0.01)
+    leader.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await leader
+    assert await follower == {"ok": True}, "the follower takes over as the new leader"
+    assert t.calls == 2, "the cancelled request, then the follower's own"
+
+
+@pytest.mark.case("LLM-CACHE-PARTIAL-LINE-APPEND")
+async def test_new_row_after_a_partial_last_line_is_still_readable(tmp_path):
+    path = tmp_path / "c.jsonl"
+    path.write_text('{"key": "a", "kind": "x", "model": "m", "response": 1}\n{"key": "b", "resp')
+    await make_client(tmp_path, FakeTransport()).generate_json("s", "u", SCHEMA)
+    offline = make_client(tmp_path)  # a fresh load of the file
+    assert await offline.generate_json("s", "u", SCHEMA) == {"ok": True}
+    assert offline.network_calls == 0, "the row written after the partial line must survive"

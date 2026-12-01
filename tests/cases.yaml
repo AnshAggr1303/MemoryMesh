@@ -906,3 +906,21 @@ LLM-SETTINGS-EMPTY-STRINGS:
   given: "GEMINI_API_KEY, LLM_MODEL or EMBED_MODEL set to an empty string (as .env.example ships them)"
   when: "settings load"
   then: "an empty key means not set (None); empty models fall back to the defaults gemini-2.5-flash / gemini-embedding-001"
+LLM-CACHE-SINGLE-FLIGHT-FOLLOWER-CANCELLED:
+  task: "3.1"
+  kind: edge
+  given: "a leader request and a follower sharing it, and the follower's task is cancelled"
+  when: "the transport finishes"
+  then: "the leader still returns (and caches) its answer; only the follower sees the cancellation"
+LLM-CACHE-SINGLE-FLIGHT-LEADER-CANCELLED:
+  task: "3.1"
+  kind: edge
+  given: "a leader request and a follower sharing it, and the leader's task is cancelled"
+  when: "the follower waits"
+  then: "the follower is not cancelled: it takes over as the new leader and gets the answer"
+LLM-CACHE-PARTIAL-LINE-APPEND:
+  task: "3.1"
+  kind: edge
+  given: "a cache file whose last line is partial (no trailing newline, e.g. a killed process)"
+  when: "a new answer is cached and the file is read again"
+  then: "the new row is readable: it is not glued onto the partial line"
