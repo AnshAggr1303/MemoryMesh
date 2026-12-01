@@ -113,6 +113,12 @@ def _duplicate(x: _Ctx, rule: str, e: Fact, rel: Relation) -> Plan:
         "confidence": noisy_or(e.confidence, x.conf),
         "last_confirmed_at": x.ep.occurred_at,
     }
+    if e.needs_review and e.pre_review_confidence is not None:
+        # A fresh source re-confirms a fact whose base changed: restore its confidence from
+        # before the penalty and combine, instead of building on the halved value (spec 1.6).
+        update["confidence"] = noisy_or(e.pre_review_confidence, x.conf)
+        update["needs_review"] = False
+        update["pre_review_confidence"] = None
     # An earlier, comparable claim means the fact has held for longer than we knew.
     if x.t < e.valid_from and comparable(x.t, x.claim.precision, e.valid_from, e.precision):
         update["valid_from"] = x.t

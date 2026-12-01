@@ -37,3 +37,13 @@ class FakeExtractor:
     async def extract_claims(self, ep: Episode, known_entities: list[str]) -> list[Claim]:
         # An unknown episode is a test bug, so fail loudly. Copies keep tests independent.
         return [c.model_copy(deep=True) for c in self._claims[ep.id]]
+
+
+class ScriptedExtractor:
+    """Returns the claims registered for an episode's exact text; for multi-episode flows."""
+
+    def __init__(self, script: dict[str, list[Claim]]) -> None:
+        self.script = script
+
+    async def extract_claims(self, ep: Episode, known_entities: list[str]) -> list[Claim]:
+        return [c.model_copy(deep=True) for c in self.script[ep.text]]

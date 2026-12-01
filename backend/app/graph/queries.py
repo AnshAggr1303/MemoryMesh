@@ -128,5 +128,75 @@ RETURN ep.id AS id
 EPISODE_DECISIONS = """
 MATCH (d:Decision)-[:FROM_EPISODE]->(:Episode {id: $id})
 RETURN d {.*} AS decision
-ORDER BY d.created_at, d.id
+ORDER BY d.created_at, d.seq, d.id
+"""
+
+
+# --- recovery: propagation, dependencies, disputes (spec 1.4, 1.6, 2C) -----------------------
+
+
+def propagate_query(depth: int) -> str:
+    """Dependency propagation. Cypher can't parameterise a path length, so `depth` (an int,
+    never user text) is formatted in. `newc` is computed before the SET so the stale check sees
+    the halved value exactly once; `min(length(p))` gives one row per dependent."""
+    return f"""
+MATCH (base:Fact) WHERE base.id IN $base_ids
+MATCH p = (dep:Fact)-[:DEPENDS_ON*1..{int(depth)}]->(base)
+WHERE dep.status IN ['current', 'disputed'] AND NOT dep.id IN $base_ids
+WITH dep, min(length(p)) AS hops
+WITH dep, hops, dep.confidence * $factor AS newc
+SET dep.pre_review_confidence = coalesce(dep.pre_review_confidence, dep.confidence),
+    dep.confidence = newc,
+    dep.needs_review = true,
+    dep.status = CASE WHEN newc < $stale_floor THEN 'stale' ELSE dep.status END
+RETURN dep.id AS id, hops, newc AS confidence, dep.status AS status
+"""
+
+
+# Candidate targets of a depends_on reference; the entity is looked up, never created. Closed and
+# disputed facts qualify: a claim can rely on the version that held when it was written.
+DEPENDENCY_TARGETS = """
+MATCH (e:Entity) WHERE e.name_norm = $norm OR $norm IN e.aliases
+MATCH (t:Fact {entity_id: e.id, predicate: $predicate})
+WHERE t.status IN ['current', 'historical', 'disputed']
+  AND t.id <> $fact_id
+  AND ($value_norm IS NULL OR t.value_norm = $value_norm)
+RETURN t.id AS id, t.context AS context
+ORDER BY t.valid_from DESC
+"""
+
+LINK_DEPENDS_ON = """
+MATCH (a:Fact {id: $from_id}), (b:Fact {id: $to_id})
+MERGE (a)-[r:DEPENDS_ON]->(b)
+RETURN count(r) AS n
+"""
+
+# Disputed pairs touching any of the given facts (both sides disputed, joined by CONFLICTS_WITH).
+DISPUTED_PAIRS = """
+MATCH (a:Fact)-[:CONFLICTS_WITH]-(b:Fact)
+WHERE a.id IN $ids AND a.status = 'disputed' AND b.status = 'disputed'
+RETURN a {.*, embedding: null} AS a, b {.*, embedding: null} AS b
+"""
+
+DISPUTE_PARTNERS = """
+MATCH (w:Fact {id: $id})-[:CONFLICTS_WITH]-(l:Fact)
+WHERE l.status = 'disputed'
+RETURN l {.*, embedding: null} AS fact
+"""
+
+GET_FACT = "MATCH (f:Fact {id: $id}) RETURN f {.*, embedding: null} AS fact"
+
+# The Decision of a human resolve hangs off the winner's most recent evidence episode.
+LATEST_SOURCE_EPISODE = """
+MATCH (:Fact {id: $id})-[:FROM_SOURCE]->(ep:Episode)
+RETURN ep.id AS id
+ORDER BY ep.occurred_at DESC
+LIMIT 1
+"""
+
+ENTITY_NAME_OF_FACT = "MATCH (:Fact {id: $id})-[:ABOUT]->(e:Entity) RETURN e.name AS name"
+
+GET_FACT_KEY = """
+MATCH (f:Fact {id: $id})
+RETURN f.entity_id AS entity_id, f.predicate AS predicate, f.context AS context
 """

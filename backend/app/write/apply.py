@@ -92,6 +92,13 @@ async def apply(plan: Plan, tx: AsyncManagedTransaction) -> None:
         await _require(tx, queries.DECISION_AFFECTED, "affected", decision_id=d.id, fact_id=fact_id)
 
     if plan.rebuild_chain:
-        if not plan.create:
-            raise ValueError("rebuild_chain needs a created fact to know which key to rebuild")
-        await rebuild_chain(tx, plan.create[0].entity_id, d.claim.predicate, d.claim.context)
+        if plan.create:
+            await rebuild_chain(tx, plan.create[0].entity_id, d.claim.predicate, d.claim.context)
+        elif d.affected_fact_ids:
+            # A settled dispute creates nothing: the key comes from a fact it changed.
+            record = await _run(tx, queries.GET_FACT_KEY, id=d.affected_fact_ids[0])
+            if record is None:
+                raise LookupError(f"fact {d.affected_fact_ids[0]} not found for chain rebuild")
+            await rebuild_chain(tx, record["entity_id"], record["predicate"], record["context"])
+        else:
+            raise ValueError("rebuild_chain needs a created or affected fact to find the key")
