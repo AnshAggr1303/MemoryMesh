@@ -79,3 +79,11 @@ def episode(
         "content_hash": "h-" + source_name,
     }
     return Episode(**{**base, **kw})  # type: ignore[arg-type]
+
+
+def node_props(model: object) -> dict[str, object]:
+    """Model -> Neo4j property map (enums as plain strings), for seeding the graph directly."""
+    from enum import Enum
+
+    data = model.model_dump()  # type: ignore[attr-defined]
+    return {k: (v.value if isinstance(v, Enum) else v) for k, v in data.items()}
