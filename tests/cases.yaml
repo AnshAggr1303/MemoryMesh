@@ -834,3 +834,9 @@ DISPUTE-FACT-IN-TWO-PAIRS:
   given: "a fact W that is disputed with two rivals L1 and L2 (a third conflicting claim against the strongest of a disputed pair)"
   when: "R13 settles W against L1"
   then: "L2 is not left stranded as 'disputed' with no disputed partner (needs a design decision: W should stay disputed until all its pairs are settled). Known gap of task 2.3, not yet implemented"
+GOLD-REPLAY-DETERMINISTIC:
+  task: "2.4"
+  kind: golden
+  given: "the seed replayed twice, with the graph wiped in between"
+  when: "both replays finish"
+  then: "identical fact snapshot (key, context, value, dates, status, confidence, needs_review) and identical decisions per seed episode: the replay has no hidden nondeterminism"
