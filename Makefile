@@ -22,8 +22,8 @@ test-int:
 	cd backend && $(PY) -m pytest -q --strict-markers -m integration
 
 test-net:
-	# Real Gemini calls: needs GEMINI_API_KEY in the environment or the repo-root env file.
-	cd backend && $(PY) -m pytest -q --strict-markers -m network
+	# Real Gemini calls (they cost a little): needs GEMINI_API_KEY in the environment or .env.
+	cd backend && RUN_NETWORK_TESTS=1 $(PY) -m pytest -q --strict-markers -m network
 
 cases:
 	$(PY) scripts/check_cases.py $(if $(TASK),--task $(TASK),)

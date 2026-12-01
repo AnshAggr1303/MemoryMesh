@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from app.config import THRESHOLDS, Settings
+from app.config import DEFAULT_EMBED_MODEL, DEFAULT_LLM_MODEL, THRESHOLDS, Settings
 from app.llm.client import (
     LLMClient,
     LLMError,
@@ -273,8 +273,9 @@ def test_empty_string_settings_fall_back_to_none_and_defaults(tmp_path):
         llm_cache_path=tmp_path / "c.jsonl",
     )
     assert s.gemini_api_key is None, "empty key means not set"
-    assert s.llm_model == "gemini-2.5-flash", "empty model means default"
-    assert s.embed_model == "gemini-embedding-001", "empty embed model means default"
+    assert s.llm_model == DEFAULT_LLM_MODEL, "empty model means default"
+    assert s.embed_model == DEFAULT_EMBED_MODEL, "empty embed model means default"
+    assert DEFAULT_LLM_MODEL and DEFAULT_EMBED_MODEL, "defaults are never blank"
 
 
 @pytest.mark.case("LLM-SETTINGS-EMPTY-STRINGS")

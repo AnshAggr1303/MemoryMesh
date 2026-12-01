@@ -1,14 +1,18 @@
 """Real Gemini calls: run with `make test-net`; skipped when no key is configured."""
 
+import os
+
 import pytest
 
 from app.config import Settings
 from app.llm.client import LLMClient
 
 _key = Settings().gemini_api_key  # ambient env on purpose: this test needs a real key
+_opted_in = os.environ.get("RUN_NETWORK_TESTS") == "1"  # a key in .env must not spend money
 pytestmark = [
     pytest.mark.network,
     pytest.mark.skipif(not _key, reason="GEMINI_API_KEY is not set; live Gemini test skipped"),
+    pytest.mark.skipif(not _opted_in, reason="live Gemini tests run only via `make test-net`"),
 ]
 
 

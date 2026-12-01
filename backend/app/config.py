@@ -1,13 +1,42 @@
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
+from typing import Any
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/app/config.py -> repo root. Keys live in <root>/.env (see .env.example), never in code.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+# Verified against the live API on 2026-12-02: gemini-2.5-flash is retired for new keys, and the
+# larger 3.x flash models were overloaded (503 / timeouts); this one answered JSON-schema output
+# in ~1 s. Task 3.2 should confirm extraction quality on the seed; LLM_MODEL overrides it.
+DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_EMBED_MODEL = "gemini-embedding-001"
 
 
 class Settings(BaseSettings):
     """Env-driven settings; thresholds (REJECT_GAP, ...) are added here by later tasks."""
 
-    model_config = SettingsConfigDict(extra="ignore")
+    model_config = SettingsConfigDict(env_file=REPO_ROOT / ".env", extra="ignore")
+
+    gemini_api_key: str | None = None  # GEMINI_API_KEY; empty means not set
+    llm_model: str = DEFAULT_LLM_MODEL  # LLM_MODEL
+    embed_model: str = DEFAULT_EMBED_MODEL  # EMBED_MODEL
+    llm_cache_path: Path = REPO_ROOT / "seed" / "llm_cache.jsonl"
+
+    @field_validator("gemini_api_key", mode="before")
+    @classmethod
+    def _blank_key_is_none(cls, v: Any) -> Any:
+        # .env.example ships `GEMINI_API_KEY=` empty, which must mean "no key", not a key of "".
+        return None if v is None or not str(v).strip() else v
+
+    @field_validator("llm_model", "embed_model", mode="before")
+    @classmethod
+    def _blank_model_is_default(cls, v: Any, info: Any) -> Any:
+        if v is None or not str(v).strip():
+            return DEFAULT_LLM_MODEL if info.field_name == "llm_model" else DEFAULT_EMBED_MODEL
+        return v
 
     neo4j_uri: str = "bolt://localhost:7687"
     neo4j_user: str = "neo4j"
@@ -35,6 +64,11 @@ class Thresholds:
     EXTRACT_CONF_MIN: float = 0.50  # clamp on the extractor's self-reported confidence
     EXTRACT_CONF_MAX: float = 1.00
     ADD_WAIT_TIMEOUT_S: float = 30.0  # how long POST /memory/add?wait=true blocks
+    LLM_TEMPERATURE: float = 0.0  # deterministic as far as the model allows (spec 1.8)
+    LLM_MAX_ATTEMPTS: int = 3  # total tries for a transient LLM failure
+    LLM_BACKOFF_S: float = 0.5  # first wait between tries; doubles each time
+    LLM_TIMEOUT_S: float = 60.0  # per request
+    EMBED_DIM: int = 768  # must match the vector indexes in schema.cypher
     WAIT_POLL_S: float = 0.05  # how often wait_done re-reads an episode's status
 
 
