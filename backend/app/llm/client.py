@@ -39,6 +39,13 @@ class Transport(Protocol):
     async def embed(self, *, model: str, text: str, dim: int) -> list[float]: ...
 
 
+def _mark_retrieved(future: "asyncio.Future[Any]") -> None:
+    # A failed request with no follower would log "exception was never retrieved"; reading it
+    # here marks it handled (the leader re-raises its own copy).
+    if not future.cancelled():
+        future.exception()
+
+
 def _cache_key(request: dict[str, Any]) -> str:
     canonical = json.dumps(request, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
@@ -109,30 +116,43 @@ class LLMClient:
     async def _cached(
         self, key: str, kind: str, model: str, fetch: Callable[[Transport], Awaitable[Any]]
     ) -> Any:
-        hit = self._cache.get(key)
-        if hit is not MISSING:
-            return copy.deepcopy(hit)  # callers may mutate what they get
-
-        pending = self._inflight.get(key)
-        if pending is not None:  # single flight: identical in-flight calls share one request
-            return copy.deepcopy(await pending)
+        while True:
+            hit = self._cache.get(key)
+            if hit is not MISSING:
+                return copy.deepcopy(hit)  # callers may mutate what they get
+            pending = self._inflight.get(key)
+            if pending is None:
+                break
+            # Single flight: identical in-flight calls share one request. The shield keeps a
+            # cancelled follower from cancelling the leader's future.
+            try:
+                return copy.deepcopy(await asyncio.shield(pending))
+            except asyncio.CancelledError:
+                task = asyncio.current_task()
+                if task is not None and task.cancelling():
+                    raise  # this caller was cancelled
+                # The leader was cancelled, not us: loop and take over as the new leader.
 
         future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-        future.add_done_callback(lambda f: f.cancelled() or f.exception())  # mark retrieved
+        future.add_done_callback(_mark_retrieved)
         self._inflight[key] = future
         try:
             value = await self._with_retry(fetch)
             self._cache.put(key, kind, model, value)
-            future.set_result(value)
+            if not future.done():
+                future.set_result(value)
             return copy.deepcopy(value)
         except asyncio.CancelledError:
-            future.cancel()
+            if not future.done():
+                future.cancel()  # followers see this and take over; they are not cancelled
             raise
         except BaseException as exc:
-            future.set_exception(exc)
+            if not future.done():
+                future.set_exception(exc)
             raise
         finally:
-            del self._inflight[key]
+            if self._inflight.get(key) is future:
+                del self._inflight[key]
 
     async def _with_retry(self, fetch: Callable[[Transport], Awaitable[Any]]) -> Any:
         last: TransientLLMError | None = None
