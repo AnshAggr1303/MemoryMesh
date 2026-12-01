@@ -7,7 +7,7 @@ from neo4j import AsyncDriver
 
 from app.clock import Clock
 from app.graph import queries
-from app.graph.convert import to_native
+from app.graph.convert import as_utc, to_native
 from app.models import Episode, EpisodeIn
 from app.registry import Registry
 
@@ -21,8 +21,9 @@ async def ingest(
     episode_id: str | None = None,
 ) -> tuple[Episode, bool]:
     """Return (episode, created). Re-adding the same content returns the existing episode."""
-    now = clock.now()
-    occurred_at = ep.occurred_at or now
+    now = as_utc(clock.now())
+    # UTC before hashing, so the same instant written as Z or +05:30 is one episode.
+    occurred_at = as_utc(ep.occurred_at) if ep.occurred_at else now
     content_hash = hashlib.sha256(
         (ep.source_name + occurred_at.isoformat() + ep.text).encode()
     ).hexdigest()

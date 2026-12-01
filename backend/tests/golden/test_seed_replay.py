@@ -263,6 +263,7 @@ def test_single_typed_edge_matches_spec(replayed: Replay, rel: str, key: str) ->
 @pytest.mark.parametrize(
     ("as_of", "value"),
     [
+        (datetime(2026, 1, 5, tzinfo=UTC), "3.10"),  # valid_from is inclusive
         (datetime(2026, 2, 14, tzinfo=UTC), "3.10"),
         (datetime(2026, 2, 15, tzinfo=UTC), "3.11"),
         (datetime(2026, 2, 19, tzinfo=UTC), "3.11"),
@@ -281,7 +282,7 @@ def test_as_of_filter_returns_one_fact_valid_to_exclusive(
         return await _rows(
             driver,
             AS_OF_FILTER,
-            ids=replayed.all_runs_python_prod_ids,
+            ids=await _runs_python_prod_ids(driver),
             statuses=["current", "historical", "disputed"],
             as_of=as_of,
             context=None,
@@ -292,6 +293,40 @@ def test_as_of_filter_returns_one_fact_valid_to_exclusive(
     assert [r["fact"]["value_norm"] for r in got] == [value], (
         f"as-of {as_of:%Y-%m-%d}: valid_to is exclusive, rejected/refined facts excluded"
     )
+
+
+async def _runs_python_prod_ids(driver: Any) -> list[str]:
+    # Read at test time, not from the fixture: the determinism test replays into a fresh graph.
+    rows = await _rows(
+        driver,
+        "MATCH (f:Fact {predicate: 'runs_python', context: 'prod'})"
+        "-[:ABOUT]->(:Entity {name_norm: 'payments-api'}) RETURN collect(f.id) AS ids",
+    )
+    return list(rows[0]["ids"])
+
+
+@pytest.mark.integration
+@pytest.mark.case("GOLD-ASOF-BOUNDARIES")
+def test_status_filter_is_what_hides_refined_and_rejected_facts(
+    replayed: Replay, neo4j_conn: dict[str, str]
+) -> None:
+    """On Mar 11 the refined 3.12 and the rejected intern 3.10 are both valid by time alone, so
+    only the status list keeps them out: proves the filter is doing real work."""
+    from app.graph.queries import AS_OF_FILTER
+
+    async def _go(driver: Any) -> list[str]:
+        rows = await _rows(
+            driver,
+            AS_OF_FILTER,
+            ids=await _runs_python_prod_ids(driver),
+            statuses=["current", "historical", "disputed", "refined", "rejected"],
+            as_of=datetime(2026, 3, 11, tzinfo=UTC),
+            context=None,
+            known_at=None,
+        )
+        return sorted(r["fact"]["status"] + ":" + r["fact"]["value_norm"] for r in rows)
+
+    assert _db(neo4j_conn, _go) == ["current:3.12.4", "refined:3.12", "rejected:3.10"]
 
 
 @pytest.mark.integration

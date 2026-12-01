@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, TypeVar
 
 import pytest
+from dbguard import require_wipeable_db
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -20,8 +21,10 @@ T = TypeVar("T")
 
 @pytest.fixture(scope="session")
 def neo4j_conn() -> dict[str, str]:
+    uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
+    require_wipeable_db(uri)  # these fixtures wipe the graph: never aim them at a real database
     return {
-        "uri": os.environ.get("NEO4J_URI", "bolt://localhost:7687"),
+        "uri": uri,
         "user": os.environ.get("NEO4J_USER", "neo4j"),
         "password": os.environ.get("NEO4J_PASSWORD", "testpassword"),
     }

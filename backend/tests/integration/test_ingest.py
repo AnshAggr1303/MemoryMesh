@@ -59,3 +59,33 @@ def test_same_text_on_another_day_is_a_new_episode(
     a, ca, b, cb = run_db(go)
     assert ca is True and cb is True, "a different occurred_at is new content"
     assert a.id != b.id and a.content_hash != b.content_hash
+
+
+@pytest.mark.integration
+@pytest.mark.case("DB-DATETIME-NAIVE-IS-UTC")
+def test_naive_occurred_at_is_utc_and_dedupes_with_the_aware_equivalent(
+    clean_graph: None, run_db: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+    from datetime import UTC, datetime
+
+    monkeypatch.setenv("TZ", "Asia/Kolkata")
+    time.tzset()
+    clock = FixedClock(utc(2026, 1, 6))
+    naive = episode_in(occurred_at=datetime(2026, 1, 5))  # no timezone at all
+    aware = episode_in(occurred_at=utc(2026, 1, 5))
+
+    async def go(driver: Any) -> tuple[Any, bool, Any, bool]:
+        reg = load_registry()
+        a, ca = await ingest(driver, naive, clock, reg)
+        b, cb = await ingest(driver, aware, clock, reg)
+        return a, ca, b, cb
+
+    try:
+        a, ca, b, cb = run_db(go)
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+    assert a.occurred_at == datetime(2026, 1, 5, tzinfo=UTC), "naive input is UTC, not server-local"
+    assert ca is True and cb is False, "the same instant, written two ways, is one episode"
+    assert a.id == b.id
