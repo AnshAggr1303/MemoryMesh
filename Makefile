@@ -1,7 +1,8 @@
 # Quality gates used by Claude Code (/ship-task), the Stop hook and CI.
 # Task 1.1 creates backend/pyproject.toml; these targets assume pytest, ruff and mypy are installed there.
 
-PY ?= python3
+# Prefer the project venv locally; CI has no .venv and uses python3.
+PY ?= $(if $(wildcard $(CURDIR)/.venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 TASK ?=
 
 .PHONY: check lint type test-unit test-int cases
