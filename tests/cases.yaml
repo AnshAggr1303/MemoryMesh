@@ -924,3 +924,93 @@ LLM-CACHE-PARTIAL-LINE-APPEND:
   given: "a cache file whose last line is partial (no trailing newline, e.g. a killed process)"
   when: "a new answer is cached and the file is read again"
   then: "the new row is readable: it is not glued onto the partial line"
+EXT-IMPLICIT-FALLBACK:
+  task: "3.2"
+  kind: edge
+  given: "a claim with valid_from null (the text states no time); valid_to as 'YYYY-MM-DD'"
+  when: "validation runs"
+  then: "valid_from is occurred_at at UTC midnight, time_basis implicit, precision day; valid_to parses to UTC midnight"
+EXT-CONF-CLAMP:
+  task: "3.2"
+  kind: edge
+  given: "extraction_confidence 0.2, 0.0, 0.5, 0.8 and 1.0"
+  when: "validation runs"
+  then: "0.5, 0.5, 0.5, 0.8 and 1.0: clamped into [EXTRACT_CONF_MIN, EXTRACT_CONF_MAX]"
+EXT-DROP-UNPARSEABLE-CLAIM:
+  task: "3.2"
+  kind: edge
+  given: "a claim with a bad date ('last tuesday'), a missing required field, or an unknown precision or time_basis"
+  when: "validation runs"
+  then: "that claim is dropped and logged at WARNING, nothing is raised, the other claims survive; depends_on dicts become DependencyRef"
+EXT-ORDER-OF-RULES:
+  task: "3.2"
+  kind: edge
+  given: "an unknown predicate with valid evidence; a dropped (bad evidence) claim ahead of an identical good one; two relative claims whose model dates differ"
+  when: "validation runs"
+  then: "the unknown predicate is dropped; a dropped claim does not suppress the later duplicate; the relative claims dedupe to one after Python's date is applied"
+EXT-LLM-EXTRACTOR-USES-CLIENT:
+  task: "3.2"
+  kind: rule
+  given: "a fake client recording generate_json arguments"
+  when: "LLMExtractor.extract_claims runs"
+  then: "it passes EXTRACT_SYSTEM, a user prompt with the text, source and every registry predicate line and known entity, and a registry-driven schema; the answer goes through validation; a missing or non-list 'claims' raises LLMResponseError; an empty list is fine"
+EXT-PROMPT-USES-REGISTRY:
+  task: "3.2"
+  kind: rule
+  given: "a registry with an extra predicate and an extra context"
+  when: "the prompt and schema are built"
+  then: "both reflect the registry (predicate lines in '- name (cardinality, value_type): description' form, enums for predicate and context, required fields)"
+EXT-COMPARE-IGNORES-CONFIDENCE-AND-ORDER:
+  task: "3.2"
+  kind: rule
+  given: "two claim lists that differ only in order, extraction_confidence, evidence, subject case or value spelling"
+  when: "diff runs"
+  then: "no difference (the seed records confidence 1.0 for the hedged E6 on purpose)"
+EXT-COMPARE-FLAGS-DIFFERENCES:
+  task: "3.2"
+  kind: rule
+  given: "claim lists that differ in object, context, predicate, valid_from, valid_to, time_basis, precision, depends_on, or by an extra identical claim"
+  when: "diff runs"
+  then: "'missing:' and 'unexpected:' lines are reported (counts are compared, not sets)"
+EXT-SEED-REPLAY-OFFLINE:
+  task: "3.2"
+  kind: golden
+  given: "the recorded real-LLM answers in seed/llm_cache.jsonl, no key, no network"
+  when: "all 11 seed episodes are extracted and compared with seed_claims.yaml"
+  then: "at least 10 of 11 episodes match: the done-when of task 3.2, kept alive in CI without any key"
+EXT-WIRING-USES-LLM-WHEN-KEYED:
+  task: "3.2"
+  kind: edge
+  given: "no USE_FAKES and no injected extractor, but a GEMINI_API_KEY is configured"
+  when: "the app starts"
+  then: "the worker's extractor is the real LLMExtractor; with no key (or USE_FAKES=1) it is not, so /memory/add answers 503 or uses the fakes"
+EXT-DROP-EMPTY-EVIDENCE:
+  task: "3.2"
+  kind: edge
+  given: "a claim whose evidence is empty or only whitespace (an empty string is a substring of any text)"
+  when: "validation runs"
+  then: "dropped and logged: an empty span proves nothing"
+EXT-DROP-UNKNOWN-CONTEXT:
+  task: "3.2"
+  kind: edge
+  given: "a claim whose context is not in the registry contexts (e.g. 'bogus')"
+  when: "validation runs"
+  then: "dropped and logged: context decides which facts conflict, so a made-up one must never reach the graph"
+EXT-DROP-INVALID-VALUES:
+  task: "3.2"
+  kind: edge
+  given: "a blank object, or valid_to on or before valid_from (also after Python's relative date replaced valid_from)"
+  when: "validation runs"
+  then: "dropped and logged (an empty interval or value is never guessed into shape); a valid_to after valid_from is kept"
+EXT-DEDUPE-MERGES-DEPENDENCIES:
+  task: "3.2"
+  kind: edge
+  given: "the same claim twice in one message, where only the second names a dependency"
+  when: "validation runs"
+  then: "one claim that keeps the dependency (the model's ordering must not decide whether it survives); identical dependencies are not repeated"
+LLM-ERRORS-REDACT-KEY:
+  task: "3.2"
+  kind: edge
+  given: "an SDK or transport error whose message contains the API key"
+  when: "it is turned into an LLMError"
+  then: "the key is replaced by <redacted>, so it can never reach an episode's stored error string or a log"

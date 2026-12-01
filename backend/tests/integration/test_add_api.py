@@ -124,6 +124,8 @@ def test_add_without_any_extractor_is_503_and_stores_nothing(
     clean_graph: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("USE_FAKES", raising=False)
+    # A key in the repo-root .env would wire in the real LLM: this test means "no extractor".
+    monkeypatch.setenv("GEMINI_API_KEY", "")
     get_settings.cache_clear()
     try:
         with TestClient(create_app()) as c:
@@ -156,3 +158,24 @@ def test_claim_with_unknown_predicate_fails_the_episode_and_writes_no_fact(
             return int((await res.single())["n"])
 
     assert run_db(count) == 0, "an invalid claim must not reach the graph"
+
+
+@pytest.mark.integration
+@pytest.mark.case("EXT-WIRING-USES-LLM-WHEN-KEYED")
+def test_app_uses_the_llm_extractor_when_a_key_is_configured(
+    clean_graph: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.write.extract import LLMExtractor
+
+    monkeypatch.delenv("USE_FAKES", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "not-a-real-key-never-sent")  # startup makes no call
+    get_settings.cache_clear()
+    try:
+        with TestClient(create_app()) as c:
+            assert isinstance(c.app.state.worker.extractor, LLMExtractor)
+        monkeypatch.setenv("USE_FAKES", "1")  # fakes win over a configured key
+        get_settings.cache_clear()
+        with TestClient(create_app()) as c:
+            assert not isinstance(c.app.state.worker.extractor, LLMExtractor)
+    finally:
+        get_settings.cache_clear()

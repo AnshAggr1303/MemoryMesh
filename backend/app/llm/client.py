@@ -39,6 +39,11 @@ class Transport(Protocol):
     async def embed(self, *, model: str, text: str, dim: int) -> list[float]: ...
 
 
+def redact(text: str, secret: str | None) -> str:
+    """Hide the API key if an SDK or transport error message happens to contain it."""
+    return text.replace(secret, "<redacted>") if secret else text
+
+
 def _mark_retrieved(future: "asyncio.Future[Any]") -> None:
     # A failed request with no follower would log "exception was never retrieved"; reading it
     # here marks it handled (the leader re-raises its own copy).
@@ -168,7 +173,8 @@ class LLMClient:
             except LLMError:
                 raise
             except Exception as exc:  # an unknown failure is not worth retrying blindly
-                raise LLMError(f"LLM request failed: {type(exc).__name__}: {exc}") from exc
+                message = redact(f"{type(exc).__name__}: {exc}", self._settings.gemini_api_key)
+                raise LLMError(f"LLM request failed: {message}") from None
         raise LLMError(
             f"LLM request failed after {self._cfg.LLM_MAX_ATTEMPTS} attempts: {last}"
         ) from last
