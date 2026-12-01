@@ -281,3 +281,64 @@ async def test_missing_or_non_list_claims_raises_llm_response_error(answer: dict
 @pytest.mark.case("EXT-LLM-EXTRACTOR-USES-CLIENT")
 async def test_empty_claims_list_is_a_valid_answer() -> None:
     assert await LLMExtractor(FakeClient({"claims": []}), REG).extract_claims(ep(), []) == []
+
+
+@pytest.mark.case("EXT-DROP-EMPTY-EVIDENCE")
+@pytest.mark.parametrize("evidence", ["", "   "])
+def test_empty_or_blank_evidence_is_dropped(
+    evidence: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        out = validate_claims([raw(evidence=evidence), raw()], ep(), REG)
+    assert len(out) == 1 and out[0].evidence == "runs Python 3.10 in prod"
+    assert any(r.name == LOGGER for r in caplog.records), "the drop is logged"
+
+
+@pytest.mark.case("EXT-DROP-UNKNOWN-CONTEXT")
+def test_context_outside_the_registry_is_dropped(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        out = validate_claims([raw(context="bogus"), raw(context="staging")], ep(), REG)
+    assert [c.context for c in out] == ["staging"], "only registry contexts reach the graph"
+    assert any("bogus" in r.getMessage() or "context" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.case("EXT-DROP-INVALID-VALUES")
+@pytest.mark.parametrize("obj", ["", "   "])
+def test_blank_object_is_dropped(obj: str) -> None:
+    assert validate_claims([raw(object=obj)], ep(), REG) == []
+
+
+@pytest.mark.case("EXT-DROP-INVALID-VALUES")
+@pytest.mark.parametrize(
+    ("valid_from", "valid_to", "kept"),
+    [
+        ("2026-03-05", "2026-03-01", False),  # inverted
+        ("2026-03-05", "2026-03-05", False),  # empty: valid_to is exclusive
+        ("2026-03-05", "2026-03-06", True),
+        ("2026-03-05", None, True),
+    ],
+)
+def test_interval_must_not_be_empty_or_inverted(valid_from, valid_to, kept) -> None:
+    out = validate_claims([raw(valid_from=valid_from, valid_to=valid_to)], ep(), REG)
+    assert (len(out) == 1) is kept
+
+
+@pytest.mark.case("EXT-DROP-INVALID-VALUES")
+def test_python_relative_date_can_make_the_models_valid_to_invalid() -> None:
+    text = "Last month payments-api prod ran Python 3.11."
+    item = raw(
+        evidence="Last month", time_basis="relative", valid_from="2026-03-15", valid_to="2026-02-20"
+    )
+    # Python replaces valid_from with 2026-03-01; the model's valid_to (Feb 20) now precedes it.
+    assert validate_claims([item], ep(text, utc(2026, 4, 2)), REG) == []
+
+
+@pytest.mark.case("EXT-DEDUPE-MERGES-DEPENDENCIES")
+def test_duplicate_claim_keeps_the_dependency_the_other_copy_named() -> None:
+    dep = {"entity": "payments-api", "predicate": "runs_python", "value": "3.10"}
+    for items in ([raw(), raw(depends_on=[dep])], [raw(depends_on=[dep]), raw(depends_on=[dep])]):
+        out = validate_claims(items, ep(), REG)
+        assert len(out) == 1
+        assert [(d.entity, d.predicate, d.value) for d in out[0].depends_on] == [
+            ("payments-api", "runs_python", "3.10")
+        ], "kept once, whichever copy named it"

@@ -326,3 +326,13 @@ async def test_new_row_after_a_partial_last_line_is_still_readable(tmp_path):
     offline = make_client(tmp_path)  # a fresh load of the file
     assert await offline.generate_json("s", "u", SCHEMA) == {"ok": True}
     assert offline.network_calls == 0, "the row written after the partial line must survive"
+
+
+@pytest.mark.case("LLM-ERRORS-REDACT-KEY")
+async def test_unknown_transport_errors_do_not_leak_the_key(tmp_path):
+    key = "SECRET-KEY-123"
+    t = FakeTransport(generate=[ValueError(f"connection failed for key={key}")])
+    c = make_client(tmp_path, t, gemini_api_key=key)
+    with pytest.raises(LLMError) as ei:
+        await c.generate_json("s", "u", SCHEMA)
+    assert key not in str(ei.value) and "<redacted>" in str(ei.value)

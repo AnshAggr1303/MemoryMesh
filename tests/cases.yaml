@@ -984,3 +984,33 @@ EXT-WIRING-USES-LLM-WHEN-KEYED:
   given: "no USE_FAKES and no injected extractor, but a GEMINI_API_KEY is configured"
   when: "the app starts"
   then: "the worker's extractor is the real LLMExtractor; with no key (or USE_FAKES=1) it is not, so /memory/add answers 503 or uses the fakes"
+EXT-DROP-EMPTY-EVIDENCE:
+  task: "3.2"
+  kind: edge
+  given: "a claim whose evidence is empty or only whitespace (an empty string is a substring of any text)"
+  when: "validation runs"
+  then: "dropped and logged: an empty span proves nothing"
+EXT-DROP-UNKNOWN-CONTEXT:
+  task: "3.2"
+  kind: edge
+  given: "a claim whose context is not in the registry contexts (e.g. 'bogus')"
+  when: "validation runs"
+  then: "dropped and logged: context decides which facts conflict, so a made-up one must never reach the graph"
+EXT-DROP-INVALID-VALUES:
+  task: "3.2"
+  kind: edge
+  given: "a blank object, or valid_to on or before valid_from (also after Python's relative date replaced valid_from)"
+  when: "validation runs"
+  then: "dropped and logged (an empty interval or value is never guessed into shape); a valid_to after valid_from is kept"
+EXT-DEDUPE-MERGES-DEPENDENCIES:
+  task: "3.2"
+  kind: edge
+  given: "the same claim twice in one message, where only the second names a dependency"
+  when: "validation runs"
+  then: "one claim that keeps the dependency (the model's ordering must not decide whether it survives); identical dependencies are not repeated"
+LLM-ERRORS-REDACT-KEY:
+  task: "3.2"
+  kind: edge
+  given: "an SDK or transport error whose message contains the API key"
+  when: "it is turned into an LLMError"
+  then: "the key is replaced by <redacted>, so it can never reach an episode's stored error string or a log"

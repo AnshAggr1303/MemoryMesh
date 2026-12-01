@@ -96,3 +96,14 @@ async def test_embed_rate_limit_is_transient():
 async def test_empty_text_is_a_response_error(text):
     with pytest.raises(LLMResponseError):
         await gen(StubModels(gen=SimpleNamespace(text=text)))
+
+
+@pytest.mark.case("LLM-ERRORS-REDACT-KEY")
+async def test_api_key_is_redacted_from_sdk_error_messages():
+    key = "SECRET-KEY-123"
+    sdk_error = errors.APIError(400, {"error": {"message": f"bad request for key={key}"}})
+    t = GeminiTransport(key, sdk_client=stub(StubModels(gen=sdk_error)))
+    with pytest.raises(LLMError) as ei:
+        await t.generate(model="m", system="s", user="u", schema=SCHEMA, temperature=0.0)
+    assert key not in str(ei.value), "the key must never reach an error string"
+    assert "<redacted>" in str(ei.value)
