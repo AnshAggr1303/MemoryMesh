@@ -666,3 +666,15 @@ REG-LOADS-SEED-REGISTRY:
   given: "seed/registry.yaml"
   when: "load_registry()"
   then: "5 predicates with the spec 2E cardinality and half-lives, 4 contexts, trust table with intern_slack 0.50"
+TIME-STATED-IGNORES-NON-YEAR-NUMBERS:
+  task: "1.2"
+  kind: edge
+  given: "text with a port or build number like 5432 or 0000 and a relative word"
+  when: "finalize_time()"
+  then: "no stated year is taken (only 1900-2099 count); falls through to relative or implicit, never raises"
+TIME-RELATIVE-NUMBER-WORDS:
+  task: "1.2"
+  kind: edge
+  given: "'two months ago', anchor 2026-04-02; and 'Saturday' / 'last weekend'"
+  when: "resolve_relative()"
+  then: "2026-02-01 month; the word fragments do not match today or last week"

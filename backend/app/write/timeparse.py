@@ -25,10 +25,22 @@ _MONTHS = {
         start=1,
     )
 }
-_ISO_DAY = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
-_MONTH_YEAR = re.compile(r"\b(" + "|".join(_MONTHS) + r")\s+(\d{4})\b", re.IGNORECASE)
-_YEAR = re.compile(r"\b(\d{4})\b")
-_N_AGO = re.compile(r"\b(\d+)\s+(day|week|month)s?\s+ago\b", re.IGNORECASE)
+# Only 1900-2099 count as years, so ports and build numbers (5432, 0000) are not dates.
+_YEAR_RE = r"((?:19|20)\d{2})"
+_ISO_DAY = re.compile(rf"\b{_YEAR_RE}-(\d{{2}})-(\d{{2}})\b")
+_MONTH_YEAR = re.compile(r"\b(" + "|".join(_MONTHS) + rf")\s+{_YEAR_RE}\b", re.IGNORECASE)
+_YEAR = re.compile(rf"\b{_YEAR_RE}\b")
+_NUMBER_WORDS = {
+    "a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+}  # fmt: skip
+_TODAY = re.compile(r"\btoday\b")
+_YESTERDAY = re.compile(r"\byesterday\b")
+_LAST_WEEK = re.compile(r"\blast week\b")
+_LAST_MONTH = re.compile(r"\blast month\b")
+_N_AGO = re.compile(
+    r"\b(\d+|" + "|".join(_NUMBER_WORDS) + r")\s+(day|week|month)s?\s+ago\b", re.IGNORECASE
+)
 
 
 def _utc(y: int, m: int, d: int) -> datetime:
@@ -50,23 +62,27 @@ def _week_start(dt: datetime) -> datetime:
 
 
 def resolve_relative(text: str, anchor: datetime) -> tuple[datetime, Precision] | None:
-    """Resolve 'today', 'N days ago', 'last month' ... against the episode's date."""
+    """Resolve 'today', 'N days ago', 'last month' ... against the episode's date.
+
+    Spec 1.3 is silent on week anchors: a week starts Monday (ISO); a month starts on the 1st.
+    """
     t = text.lower()
     base = _day_start(anchor)
-    if "today" in t:
+    if _TODAY.search(t):
         return base, Precision.day
-    if "yesterday" in t:
+    if _YESTERDAY.search(t):
         return base - timedelta(days=1), Precision.day
     if m := _N_AGO.search(t):
-        n, unit = int(m.group(1)), m.group(2)
+        raw = m.group(1)
+        n, unit = (int(raw) if raw.isdigit() else _NUMBER_WORDS[raw]), m.group(2)
         if unit == "day":
             return base - timedelta(days=n), Precision.day
         if unit == "week":
             return _week_start(base - timedelta(weeks=n)), Precision.week
         return _shift_months(base, n), Precision.month
-    if "last week" in t:
+    if _LAST_WEEK.search(t):
         return _week_start(base - timedelta(weeks=1)), Precision.week
-    if "last month" in t:
+    if _LAST_MONTH.search(t):
         return _shift_months(base, 1), Precision.month
     return None
 
@@ -95,6 +111,7 @@ def finalize_time(text: str, occurred_at: datetime) -> tuple[datetime, TimeBasis
 
 
 def _window_end(start: datetime, precision: Precision) -> datetime:
+    # Month and year starts are always the 1st (stated and relative dates normalise to it).
     if precision is Precision.day:
         return start + timedelta(days=1)
     if precision is Precision.week:
