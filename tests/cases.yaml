@@ -547,7 +547,7 @@ GOLD-REAL-LLM-REPLAY:
   kind: golden
   given: "the seed replayed through the real pipeline (LLMExtractor, CachingJudge(LLMJudge), client.embed) from the recorded LLM cache, no key, no USE_FAKES"
   when: "E1-E11 are added in order"
-  then: "every episode is done, decisions per seed episode equal expected.yaml and the final graph has 10 facts"
+  then: "every episode is done, decisions per seed episode equal expected.yaml and the final graph has 10 facts (E2 is a strict expected-fail while the recording holds a draw that missed the foo claim; the other 10 episodes and 9 facts are asserted)"
 EVT-ORDERED-SEQ:
   task: "3.4"
   kind: rule

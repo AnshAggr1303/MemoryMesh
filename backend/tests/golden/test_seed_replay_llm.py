@@ -90,6 +90,7 @@ def test_every_episode_but_e2_matches_the_golden_decisions(replayed: Replayed) -
     want = _want()
     got = {k: v for k, v in replayed.decisions.items() if k != "E2"}
     assert got == {k: v for k, v in want.items() if k != "E2"}, "real-pipeline decisions differ"
+    assert replayed.fact_count == 9, "the recorded E2 adds no foo fact: 9 of the golden 10"
 
 
 # The recorded E2 answer is one draw in which the model returned only `payments-api runs_python
