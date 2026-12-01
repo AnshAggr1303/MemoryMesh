@@ -1,4 +1,4 @@
-"""Sampling the extractor N times with fresh caches (spec 3.2 follow-up). Fake extractor, no network."""
+"""Sampling the extractor N times with fresh caches (3.2 follow-up). No network."""
 
 import hashlib
 import os
