@@ -858,3 +858,51 @@ TEST-DB-WIPE-GUARD:
   given: "NEO4J_URI pointing at a host that is not localhost"
   when: "a test fixture is about to wipe the graph"
   then: "refused (fail) unless NEO4J_ALLOW_WIPE=1; localhost, 127.0.0.1 and ::1 are allowed"
+LLM-RETRY-TRANSIENT:
+  task: "3.1"
+  kind: edge
+  given: "the transport fails twice with a transient error (429, 5xx or a timeout) and then succeeds"
+  when: "generate_json is called"
+  then: "3 attempts with sleeps of 0.5 s then 1.0 s (backoff doubles); the answer is cached; 429, 500, 503 and timeouts from the SDK are classed transient"
+LLM-RETRY-EXHAUSTED:
+  task: "3.1"
+  kind: edge
+  given: "every attempt fails with a transient error"
+  when: "generate_json is called"
+  then: "exactly LLM_MAX_ATTEMPTS attempts, then a plain (non-retryable) LLMError whose message carries the last error"
+LLM-NON-TRANSIENT-NOT-RETRIED:
+  task: "3.1"
+  kind: edge
+  given: "the transport raises a non-transient error (a bad request, 400/401/403/404)"
+  when: "generate_json is called"
+  then: "one attempt, no sleep, wrapped in LLMError"
+LLM-BAD-JSON-NOT-CACHED:
+  task: "3.1"
+  kind: edge
+  given: "the model answers with invalid JSON, a JSON value that is not an object, or empty text"
+  when: "generate_json is called"
+  then: "LLMResponseError, and the answer is not cached (asked again next time)"
+LLM-CACHE-KEY-SENSITIVE:
+  task: "3.1"
+  kind: rule
+  given: "two calls differing only in system prompt, user prompt, schema or model"
+  when: "both are made"
+  then: "two network calls: all four are part of the cache key; schema key order is not"
+LLM-CACHE-SINGLE-FLIGHT:
+  task: "3.1"
+  kind: edge
+  given: "5 identical calls in flight at once"
+  when: "they run concurrently"
+  then: "exactly one transport call, all five get the answer"
+LLM-CACHE-CORRUPT-LINE-SKIPPED:
+  task: "3.1"
+  kind: edge
+  given: "a cache file with corrupt and blank lines around a valid one, or no file yet"
+  when: "the client reads and writes it"
+  then: "the valid line is still served; the file and its parent directories are created on first write"
+LLM-SETTINGS-EMPTY-STRINGS:
+  task: "3.1"
+  kind: edge
+  given: "GEMINI_API_KEY, LLM_MODEL or EMBED_MODEL set to an empty string (as .env.example ships them)"
+  when: "settings load"
+  then: "an empty key means not set (None); empty models fall back to the defaults gemini-2.5-flash / gemini-embedding-001"

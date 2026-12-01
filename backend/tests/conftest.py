@@ -13,6 +13,9 @@ def pytest_configure(config: pytest.Config) -> None:
     # Registered so --strict-markers accepts them.
     config.addinivalue_line("markers", "case(id): links a test to a named case in tests/cases.yaml")
     config.addinivalue_line("markers", "integration: needs a running Neo4j (make test-int)")
+    config.addinivalue_line(
+        "markers", "network: calls the real Gemini API; needs GEMINI_API_KEY (make test-net)"
+    )
 
 
 # ---- Neo4j fixtures (integration tests only; sync wrappers over asyncio.run) ----
