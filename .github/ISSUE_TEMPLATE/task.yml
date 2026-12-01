@@ -1,0 +1,37 @@
+name: Task
+description: A build task (normally created by scripts/create_issues.py)
+labels: ["type:task", "status:ready"]
+body:
+  - type: input
+    id: task
+    attributes:
+      label: Task id
+      description: 'Matches tasks/tasks.yaml, e.g. 2.3. Add a line "Task: 2.3" at the top of the body too.'
+    validations: { required: true }
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+    validations: { required: true }
+  - type: input
+    id: spec
+    attributes:
+      label: Spec sections (docs/spec.md)
+      placeholder: "1.1, 2D"
+    validations: { required: true }
+  - type: input
+    id: done
+    attributes:
+      label: Done when
+      description: One command or check that proves it works.
+    validations: { required: true }
+  - type: textarea
+    id: cases
+    attributes:
+      label: Test cases
+      description: Case IDs from tests/cases.yaml. New edge cases need an ID added there.
+  - type: input
+    id: deps
+    attributes:
+      label: Depends on
+      placeholder: "#12, #13"

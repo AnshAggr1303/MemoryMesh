@@ -1,0 +1,24 @@
+# Quality gates used by Claude Code (/ship-task), the Stop hook and CI.
+# Task 1.1 creates backend/pyproject.toml; these targets assume pytest, ruff and mypy are installed there.
+
+PY ?= python3
+TASK ?=
+
+.PHONY: check lint type test-unit test-int cases
+
+check: lint type test-unit
+
+lint:
+	cd backend && ruff check . && ruff format --check .
+
+type:
+	cd backend && mypy app
+
+test-unit:
+	cd backend && $(PY) -m pytest -q --strict-markers -m "not integration"
+
+test-int:
+	cd backend && $(PY) -m pytest -q --strict-markers -m integration
+
+cases:
+	$(PY) scripts/check_cases.py $(if $(TASK),--task $(TASK),)

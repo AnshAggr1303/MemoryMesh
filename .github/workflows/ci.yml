@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Lint and type-check
+        if: hashFiles('backend/pyproject.toml') != ''
+        run: |
+          pip install -e "./backend[dev]"
+          make lint type
+      - name: Skip (no backend yet)
+        if: hashFiles('backend/pyproject.toml') == ''
+        run: echo "backend/pyproject.toml not created yet (task 1.1); nothing to lint."
+
+  unit:
+    name: unit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Unit tests (no DB, no LLM)
+        if: hashFiles('backend/pyproject.toml') != ''
+        run: |
+          pip install -e "./backend[dev]"
+          make test-unit
+      - name: Skip (no backend yet)
+        if: hashFiles('backend/pyproject.toml') == ''
+        run: echo "No backend yet."
+
+  integration:
+    name: integration
+    runs-on: ubuntu-latest
+    services:
+      neo4j:
+        image: neo4j:5
+        env:
+          NEO4J_AUTH: neo4j/testpassword
+        ports: ["7687:7687"]
+        options: >-
+          --health-cmd "cypher-shell -u neo4j -p testpassword 'RETURN 1'"
+          --health-interval 10s --health-timeout 10s --health-retries 12
+    env:
+      NEO4J_URI: bolt://localhost:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: testpassword
+      USE_FAKES: "1"
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Integration + golden tests
+        if: hashFiles('backend/pyproject.toml') != ''
+        run: |
+          pip install -e "./backend[dev]"
+          cd backend && python -m pytest -q --strict-markers -m integration || [ $? -eq 5 ]
+      - name: Skip (no backend yet)
+        if: hashFiles('backend/pyproject.toml') == ''
+        run: echo "No backend yet."
+
+  cases:
+    name: cases
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyyaml
+      - name: PR title and Task line
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          re='^(feat|fix|test|refactor|docs|chore|ci)\((engine|timeline|graph|worker|llm|extract|read|eval|ui|infra|golden)\): .+'
+          if ! [[ "$PR_TITLE" =~ $re ]]; then
+            echo "PR title must look like 'feat(engine): summary'. Got: $PR_TITLE"; exit 1
+          fi
+          if ! grep -Eq '^\s*Task:\s*([0-9]+\.[0-9]+|none)\s*$' <<< "$PR_BODY"; then
+            echo "PR body needs a line 'Task: X.Y' (or 'Task: none')."; exit 1
+          fi
+      - name: Every case of this PR's task has a test
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: python scripts/check_cases.py --from-pr-body
+      - name: No unknown case ids (main)
+        if: github.event_name != 'pull_request'
+        run: python scripts/check_cases.py

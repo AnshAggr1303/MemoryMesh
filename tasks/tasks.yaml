@@ -1,0 +1,253 @@
+# Every build task. scripts/create_issues.py turns each into a GitHub issue.
+# id matches docs/spec.md Part 4. cases point into tests/cases.yaml.
+# risk: high -> /ship-task stops before merge so you read the PR yourself.
+
+milestones:
+  "1": {title: "Day 1 — Tue 1 Dec: pure core", due: "2026-12-01"}
+  "2": {title: "Day 2 — Wed 2 Dec: graph + worker", due: "2026-12-02"}
+  "3": {title: "Day 3 — Thu 3 Dec: real LLM", due: "2026-12-03"}
+  "4": {title: "Day 4 — Fri 4 Dec: read path + eval", due: "2026-12-04"}
+  "5": {title: "Day 5 — Sat 5 Dec: UI + deploy", due: "2026-12-05"}
+  "6": {title: "Day 6 — Sun 6 Dec: ship", due: "2026-12-06"}
+
+tasks:
+  - id: "1.1"
+    title: "chore(infra): repo skeleton, docker-compose with Neo4j, schema on startup"
+    area: infra
+    risk: normal
+    spec: ["2A", "2C (schema)"]
+    goal: "A running FastAPI app that connects to Neo4j and applies the schema idempotently. backend/pyproject.toml with a dev extra (pytest, pytest-asyncio, ruff, mypy, pyyaml) so CI can pip install -e ./backend[dev]."
+    done_when: "curl localhost:8000/admin/health returns {\"neo4j\": \"ok\", \"vector_indexes\": 3}"
+    depends_on: []
+    cases: [API-HEALTH, DB-SCHEMA-VECTOR-INDEXES, DB-SCHEMA-IDEMPOTENT]
+
+  - id: "1.2"
+    title: "feat(engine): models, registry, confidence and timeparse helpers"
+    area: engine
+    risk: normal
+    spec: ["2B", "1.3", "1.6 (stored vs effective)", "2E (registry)"]
+    goal: "All Pydantic models plus the pure helpers the engine depends on."
+    done_when: "pytest backend/tests/unit/test_confidence.py backend/tests/unit/test_timeparse.py passes"
+    depends_on: ["1.1"]
+    cases: [CONF-NOISY-OR, CONF-DECAY-OPEN-ONLY, CONF-NO-DECAY-WITHOUT-HALFLIFE, CONF-E6-GAP,
+            TIME-STATED-MONTH, TIME-RELATIVE-TODAY, TIME-RELATIVE-LAST-MONTH, TIME-IMPLICIT-FALLBACK,
+            TIME-COMPARABLE-OVERLAP, TIME-COMPARABLE-DISJOINT]
+
+  - id: "1.3"
+    title: "feat(engine): decide() rules R0-R12, value rules and timeline re-split"
+    area: engine
+    risk: high
+    spec: ["1.1", "1.2", "1.4 (R5)", "1.6 (re-split)", "2D"]
+    goal: "The pure conflict engine. The heart of the project."
+    done_when: "pytest backend/tests/unit/test_engine.py backend/tests/unit/test_timeline.py backend/tests/unit/test_values.py passes"
+    depends_on: ["1.2"]
+    fallback: "Ship R0-R11 plus a 2-way split; add t_end (3-way) later."
+    cases: [ENG-R0-NEW-FIRST-FACT, ENG-R1-COEXIST-OTHER-CONTEXT, ENG-R2-COEXIST-MULTI-VALUED,
+            ENG-R3-DUPLICATE-CORROBORATES, ENG-R3-WEAK-DUPLICATE-NOT-REJECTED, ENG-R3-EARLIER-DUPLICATE-EXTENDS,
+            ENG-R4-GENERALIZE-CORROBORATES, ENG-R5-REVIVE-INDEPENDENT-SOURCE, ENG-R5-NO-REVIVE-SAME-SOURCE,
+            ENG-R6-REJECT-WEAK-LATER-CLAIM, ENG-R6-STALE-FACT-EASIER-TO-OVERTURN, ENG-R7-UNSURE-JUDGE-DISPUTES,
+            ENG-R8-REFINE-VERSION-PATCH, ENG-R9-COEXIST-COMPATIBLE, ENG-R10-DISPUTE-SAME-DAY,
+            ENG-R11-SUPERSEDE-LATER-CHANGE, ENG-R12-BACKFILL-INSIDE-CLOSED, ENG-R12-BACKFILL-BEFORE-FIRST,
+            TL-SPLIT-2WAY, TL-SPLIT-3WAY, TL-SPLIT-TEND-AT-END, TL-SPLIT-TEND-PAST-END, TL-CHAIN-ORDER,
+            VAL-VERSION-NORMALISE, VAL-VERSION-REFINES, VAL-VERSION-GENERALIZES, VAL-NUMBER-DIFFERENT,
+            VAL-STRING-NEEDS-JUDGE]
+
+  - id: "1.4"
+    title: "test(engine): seed timeline, recorded claims and golden expectations"
+    area: engine
+    risk: normal
+    spec: ["1.2 (seed table)", "3.1"]
+    goal: "seed_timeline.yaml, seed_claims.yaml, expected.yaml and the FakeExtractor that replays them."
+    done_when: "pytest -k seed_files passes: FakeExtractor returns recorded claims for E1-E11"
+    depends_on: ["1.2"]
+    cases: [SEED-FILES-LOAD, SEED-FAKE-EXTRACTOR-REPLAYS]
+
+  - id: "2.1"
+    title: "feat(graph): Plan to Cypher in one transaction"
+    area: graph
+    risk: normal
+    spec: ["2C"]
+    goal: "apply.py turns every Plan type into Cypher; queries.py holds all statements."
+    done_when: "pytest -m integration backend/tests/integration/test_apply.py passes"
+    depends_on: ["1.3"]
+    cases: [DB-APPLY-NEW, DB-APPLY-SUPERSEDE, DB-APPLY-REFINE, DB-APPLY-BACKFILL-3WAY, DB-CHAIN-REBUILD,
+            DB-DECISION-HAS-EPISODE]
+
+  - id: "2.2"
+    title: "feat(worker): ingest, queue, FactKey lock, add and episode endpoints"
+    area: worker
+    risk: normal
+    spec: ["1.5", "2B (EpisodeIn)", "Memory API on main tab"]
+    goal: "POST /memory/add works end to end with fakes; episodes report their status."
+    done_when: "USE_FAKES=1, curl -X POST 'localhost:8000/memory/add?wait=true' returns the decision"
+    depends_on: ["2.1", "1.4"]
+    cases: [DB-INGEST-IDEMPOTENT, API-ADD-WAIT, API-EPISODE-STATUS, DB-CONCURRENCY-ONE-CURRENT]
+
+  - id: "2.3"
+    title: "feat(worker): propagation, dispute resolve, revival, POST /memory/resolve"
+    area: worker
+    risk: normal
+    spec: ["1.4", "1.6 (dependents)", "2C (propagation)"]
+    goal: "All recovery paths and dependency propagation."
+    done_when: "pytest backend/tests/unit/test_recovery.py and the propagation integration tests pass"
+    depends_on: ["2.2"]
+    cases: [ENG-R13-RESOLVE-AT-GAP, ENG-R13-NO-RESOLVE-BELOW-GAP, API-RESOLVE-HUMAN, PROP-DEPTH-CAP,
+            PROP-STALE-FLOOR, PROP-REFINE-DOES-NOT-PROPAGATE, PROP-BACKFILL-DOES-NOT-REPENALISE,
+            PROP-RECORROBORATION-CLEARS]
+
+  - id: "2.4"
+    title: "test(golden): seed replay matches every planted decision"
+    area: engine
+    risk: high
+    spec: ["3.1"]
+    goal: "The whole seed replays to exactly the expected graph, without any LLM."
+    done_when: "pytest -m integration backend/tests/golden passes"
+    depends_on: ["2.3"]
+    fallback: "Snapshot the graph after each episode to find the first divergence; cut R5 if it blocks."
+    cases: [GOLD-DECISIONS, GOLD-FINAL-FACTS, GOLD-EDGES, GOLD-ASOF-BOUNDARIES]
+
+  - id: "3.1"
+    title: "feat(llm): Gemini client with JSON output, embeddings and disk cache"
+    area: llm
+    risk: normal
+    spec: ["1.8 (nondeterminism)", "2A (llm/)"]
+    goal: "One client for every LLM call, cached and retried; works offline from cache."
+    done_when: "A second identical call is served from cache and an embedding has length 768"
+    depends_on: ["1.1"]
+    cases: [LLM-CACHE-HIT, LLM-EMBED-DIM, LLM-NO-KEY-CLEAR-ERROR]
+
+  - id: "3.2"
+    title: "feat(extract): claim extraction prompt and Python validation"
+    area: extract
+    risk: high
+    spec: ["2E", "1.3"]
+    goal: "Real episodes become validated claims; seed extraction matches the recorded claims."
+    done_when: "python scripts/compare_extraction.py reports at least 10 of 11 seed episodes matching"
+    depends_on: ["3.1", "1.4"]
+    fallback: "The demo replays the recorded cache; live input sticks to phrasing that extracts reliably."
+    cases: [EXT-DROP-UNKNOWN-PREDICATE, EXT-DROP-HALLUCINATED-EVIDENCE, EXT-PYTHON-DATE-WINS,
+            EXT-HEDGE-LOWERS-CONFIDENCE, EXT-DEDUPE-IN-EPISODE]
+
+  - id: "3.3"
+    title: "feat(extract): entity resolution and the LLM value judge"
+    area: extract
+    risk: normal
+    spec: ["2D (judge)", "Write path step 3 on main tab"]
+    goal: "Alias then vector then create for entities; judge for string relations."
+    done_when: "Replaying the seed with the real LLM gives the golden decisions"
+    depends_on: ["3.2", "2.4"]
+    cases: [RES-ALIAS-MATCH, RES-VECTOR-MATCH, RES-CREATE-NEW, VAL-JUDGE-LOW-CONF-UNCLEAR, VAL-JUDGE-CACHED]
+
+  - id: "3.4"
+    title: "feat(worker): event stream over SSE"
+    area: worker
+    risk: normal
+    spec: ["2G"]
+    goal: "Every decision is pushed to the UI as it happens."
+    done_when: "curl -N localhost:8000/memory/events streams decision.made during a seed replay"
+    depends_on: ["2.2"]
+    cases: [EVT-ORDERED-SEQ, EVT-REPLAY-FROM-LAST-ID, EVT-DECISION-PAYLOAD]
+
+  - id: "4.1"
+    title: "feat(read): query parse, hybrid retrieval, as-of filter and rank"
+    area: read
+    risk: high
+    spec: ["2F", "2C (retrieval, as-of)"]
+    goal: "The right fact ranks first for current, as-of and context questions."
+    done_when: "pytest backend/tests/integration/test_retrieve.py passes for q1-q6"
+    depends_on: ["2.4", "3.1"]
+    fallback: "as_of comes from the request (UI slider; eval file has as_of)."
+    cases: [READ-RRF-NORMALISED, READ-DISPUTED-PENALTY, READ-EXPANSION-RANKS-BELOW, READ-GLOBAL-FALLBACK,
+            READ-Q1-CURRENT, READ-Q3-ASOF-CANARY, READ-STAGING-CONTEXT, READ-PARSER-FALLBACK]
+
+  - id: "4.2"
+    title: "feat(read): cited answers, search, history and explain endpoints"
+    area: read
+    risk: normal
+    spec: ["2F (answer)", "2C (history, explain)", "Memory API on main tab"]
+    goal: "Answers cite facts and never lose a disputed or needs_review flag."
+    done_when: "q1 returns answer_value 3.12.4 with a valid citation; q9 carries the needs_review caveat"
+    depends_on: ["4.1"]
+    cases: [ANS-CITATIONS-VALIDATED, ANS-CAVEAT-ADDED-WHEN-MISSING, ANS-NULL-WHEN-UNKNOWN, API-HISTORY-ORDER,
+            API-EXPLAIN-COMPLETE]
+
+  - id: "4.3"
+    title: "feat(eval): RAG-with-dates baseline and eval harness"
+    area: eval
+    risk: normal
+    spec: ["1.7", "3.3"]
+    goal: "One command compares MemoryMesh and the baseline on the seed questions."
+    done_when: "python eval/harness.py --set seed writes eval/report.md with both columns"
+    depends_on: ["4.2"]
+    cases: [EVAL-BASELINE-SAME-PROMPT, EVAL-STALE-RATE-METRIC, EVAL-REPORT-WRITTEN]
+
+  - id: "4.4"
+    title: "feat(eval): synthetic world generator"
+    area: eval
+    risk: normal
+    spec: ["3.4"]
+    goal: "Fresh episodes, labels and questions the rules were never tuned on."
+    done_when: "python eval/generate.py --seed 1337 produces episodes, labels and questions; harness runs on them"
+    depends_on: ["4.3"]
+    cases: [GEN-DETERMINISTIC, GEN-LABELS-FROM-PLANT, GEN-QUESTIONS-AVOID-BOUNDARIES]
+
+  - id: "5.1"
+    title: "feat(ui): Next.js shell and live graph from SSE"
+    area: ui
+    risk: normal
+    spec: ["2G (colours)"]
+    goal: "A seed replay grows the graph live, coloured by status."
+    done_when: "Manual: start a replay, nodes appear and change colour live. Screenshot in PR."
+    depends_on: ["3.4"]
+    cases: []
+
+  - id: "5.2"
+    title: "feat(ui): timeline slider and chat with citations"
+    area: ui
+    risk: normal
+    spec: ["2F"]
+    goal: "Time travel in one drag."
+    done_when: "Manual: drag to 17 Feb, the answer changes to 3.11 with its citation. Screenshot in PR."
+    depends_on: ["5.1", "4.2"]
+    cases: []
+
+  - id: "5.3"
+    title: "feat(ui): decision log, explain panel and resolve button"
+    area: ui
+    risk: normal
+    spec: ["2G", "1.4"]
+    goal: "Every belief is explainable from the UI."
+    done_when: "Manual: clicking 3.12.4 shows sources, decisions and rivals. Screenshot in PR."
+    depends_on: ["5.2"]
+    cases: []
+
+  - id: "5.4"
+    title: "ci(infra): deploy backend + AuraDB and frontend"
+    area: infra
+    risk: high
+    spec: ["Tech stack on main tab"]
+    goal: "A public URL that replays the seed."
+    done_when: "The public URL replays the seed; link in PR"
+    depends_on: ["5.3"]
+    fallback: "Poll /memory/events?after=seq if SSE breaks behind the proxy; record the demo locally."
+    cases: []
+
+  - id: "6.1"
+    title: "docs(eval): final eval on 3 seeds, results in README"
+    area: eval
+    risk: normal
+    spec: ["3.3", "3.4"]
+    goal: "Real numbers, honestly reported."
+    done_when: "README has the results table for the seed set and seeds 1337, 7, 42"
+    depends_on: ["4.4", "5.4"]
+    cases: []
+
+  - id: "6.2"
+    title: "docs(infra): README, diagrams, disclosure and prior art"
+    area: infra
+    risk: normal
+    spec: ["Prior art on main tab", "2H"]
+    goal: "A judge understands the project in 2 minutes."
+    done_when: "README covers setup, architecture, results, third-party disclosure and prior art"
+    depends_on: ["6.1"]
+    cases: []

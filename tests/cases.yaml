@@ -1,0 +1,632 @@
+# Named test cases. Every test carries @pytest.mark.case("<ID>").
+# scripts/check_cases.py fails CI if a case of the PR's task has no test,
+# or if a test points at an ID that isn't listed here.
+#
+# ID = AREA-WHAT. kind: rule | edge | regression | golden | integration | api
+# Numbers come from docs/spec.md (trust table, thresholds, seed timeline).
+
+# ---------- 1.1 infra ----------
+API-HEALTH:
+  task: "1.1"
+  kind: api
+  given: "backend and Neo4j running"
+  when: "GET /admin/health"
+  then: "200 with {neo4j: ok, vector_indexes: 3}"
+DB-SCHEMA-VECTOR-INDEXES:
+  task: "1.1"
+  kind: integration
+  given: "empty Neo4j"
+  when: "schema.cypher is applied"
+  then: "fact_vec, episode_vec, entity_vec exist with 768 dimensions, cosine"
+DB-SCHEMA-IDEMPOTENT:
+  task: "1.1"
+  kind: edge
+  given: "schema already applied"
+  when: "the app starts again"
+  then: "no error, same constraints and indexes"
+
+# ---------- 1.2 helpers ----------
+CONF-NOISY-OR:
+  task: "1.2"
+  kind: rule
+  given: "confidences 0.95 and 0.90"
+  when: "noisy_or(0.95, 0.90)"
+  then: "0.995; and noisy_or(0.995, 0.90) = 0.9995"
+CONF-DECAY-OPEN-ONLY:
+  task: "1.2"
+  kind: rule
+  given: "a closed fact (valid_to set) with confidence 0.90, half-life 90 d"
+  when: "effective(fact, 87 days after last_confirmed_at)"
+  then: "0.90 exactly (closed intervals never decay)"
+CONF-NO-DECAY-WITHOUT-HALFLIFE:
+  task: "1.2"
+  kind: edge
+  given: "open fact on verified_compatible (half_life None), confidence 0.80"
+  when: "effective() one year later"
+  then: "0.80"
+CONF-E6-GAP:
+  task: "1.2"
+  kind: regression
+  given: "open 3.12 fact, confidence 0.995, last_confirmed 2026-03-02, half-life 90 d"
+  when: "effective() at 2026-03-10 minus claim confidence 0.50"
+  then: "gap = 0.44 (abs 0.005)"
+TIME-STATED-MONTH:
+  task: "1.2"
+  kind: rule
+  given: "text 'in March 2026'"
+  when: "time is resolved"
+  then: "2026-03-01, basis stated, precision month"
+TIME-RELATIVE-TODAY:
+  task: "1.2"
+  kind: rule
+  given: "'today', anchor occurred_at 2026-03-02"
+  when: "resolve_relative()"
+  then: "2026-03-02, precision day"
+TIME-RELATIVE-LAST-MONTH:
+  task: "1.2"
+  kind: rule
+  given: "'last month', anchor 2026-04-02"
+  when: "resolve_relative()"
+  then: "2026-03-01, precision month"
+TIME-IMPLICIT-FALLBACK:
+  task: "1.2"
+  kind: edge
+  given: "no time in the text, occurred_at 2026-03-10"
+  when: "claim time is finalised"
+  then: "valid_from 2026-03-10, basis implicit, precision day"
+TIME-COMPARABLE-OVERLAP:
+  task: "1.2"
+  kind: edge
+  given: "2026-03-20 (day) and 2026-03-01 (month)"
+  when: "comparable()"
+  then: "False: the March window contains the 20th"
+TIME-COMPARABLE-DISJOINT:
+  task: "1.2"
+  kind: rule
+  given: "2026-03-02 (day) and 2026-03-10 (day)"
+  when: "comparable()"
+  then: "True"
+
+# ---------- 1.3 engine, rules R0-R12 ----------
+ENG-R0-NEW-FIRST-FACT:
+  task: "1.3"
+  kind: rule
+  given: "no facts for (payments-api, runs_python)"
+  when: "claim 3.10 prod from runbook (0.90)"
+  then: "NEW, rule R0, new current fact confidence 0.90"
+ENG-R1-COEXIST-OTHER-CONTEXT:
+  task: "1.3"
+  kind: rule
+  given: "prod 3.12 current; no staging facts"
+  when: "claim staging 3.13 from deploy_log"
+  then: "COEXIST, rule R1; prod fact untouched"
+ENG-R2-COEXIST-MULTI-VALUED:
+  task: "1.3"
+  kind: rule
+  given: "verified_compatible = foo (multi-valued)"
+  when: "claim verified_compatible = bar"
+  then: "COEXIST, rule R2; both current"
+ENG-R3-DUPLICATE-CORROBORATES:
+  task: "1.3"
+  kind: rule
+  given: "3.12 current, confidence 0.95"
+  when: "claim 3.12 from ops_chat (0.90), same day"
+  then: "DUPLICATE, rule R3; confidence 0.995; no new fact; source added"
+ENG-R3-WEAK-DUPLICATE-NOT-REJECTED:
+  task: "1.3"
+  kind: regression
+  given: "3.12 current, confidence 0.995"
+  when: "claim 3.12 from intern_slack (0.50)"
+  then: "DUPLICATE (R3), not REJECT: agreement is checked before the trust gap"
+ENG-R3-EARLIER-DUPLICATE-EXTENDS:
+  task: "1.3"
+  kind: edge
+  given: "3.12 current from 2026-03-02"
+  when: "same value stated from 2026-02-28 (comparable)"
+  then: "DUPLICATE; valid_from moves to 2026-02-28"
+ENG-R4-GENERALIZE-CORROBORATES:
+  task: "1.3"
+  kind: rule
+  given: "3.12.4 current"
+  when: "claim 3.12"
+  then: "DUPLICATE via rule R4; 3.12.4 corroborated, no new fact"
+ENG-R5-REVIVE-INDEPENDENT-SOURCE:
+  task: "1.3"
+  kind: rule
+  given: "rejected 3.10 from source 'priya' (0.50); current 3.12 at 0.60 effective"
+  when: "claim 3.10 from a different source_name (0.50)"
+  then: "REVIVE: combined 0.75, then evaluated from R6 (gap < 0.30, so not rejected again)"
+ENG-R5-NO-REVIVE-SAME-SOURCE:
+  task: "1.3"
+  kind: edge
+  given: "rejected 3.10 from source 'priya'"
+  when: "claim 3.10 again from 'priya'"
+  then: "no revival; R6 REJECT again"
+ENG-R6-REJECT-WEAK-LATER-CLAIM:
+  task: "1.3"
+  kind: regression
+  given: "3.10 closed [Jan 5, Mar 2); 3.12 current 0.995, last confirmed Mar 2"
+  when: "intern_slack (0.50) claims 3.10 at Mar 10"
+  then: "REJECT, rule R6, gap 0.44; 3.12 untouched. (The original design superseded here: the bug.)"
+ENG-R6-STALE-FACT-EASIER-TO-OVERTURN:
+  task: "1.3"
+  kind: edge
+  given: "open fact 0.90, last confirmed 180 days ago, half-life 90 d (effective 0.225)"
+  when: "a claim at 0.50 with a different value"
+  then: "not rejected (gap negative); goes on to time rules"
+ENG-R7-UNSURE-JUDGE-DISPUTES:
+  task: "1.3"
+  kind: rule
+  given: "string predicate; relation unclear (judge confidence 0.6)"
+  when: "decide()"
+  then: "DISPUTE, rule R7; nothing overwritten"
+ENG-R8-REFINE-VERSION-PATCH:
+  task: "1.3"
+  kind: rule
+  given: "3.12 current from Mar 2, confidence 0.995"
+  when: "health_check (0.90) claims 3.12.4 at Mar 12"
+  then: "REFINE, rule R8; new fact valid_from Mar 2, confidence 0.9995; old status refined"
+ENG-R9-COEXIST-COMPATIBLE:
+  task: "1.3"
+  kind: rule
+  given: "relation compatible"
+  when: "decide()"
+  then: "COEXIST, rule R9; both current"
+ENG-R10-DISPUTE-SAME-DAY:
+  task: "1.3"
+  kind: rule
+  given: "Postgres 15 current from Mar 20 (0.85)"
+  when: "ops_chat (0.90) claims Postgres 16, implicit, Mar 20"
+  then: "DISPUTE, rule R10; both disputed, CONFLICTS_WITH edge planned"
+ENG-R11-SUPERSEDE-LATER-CHANGE:
+  task: "1.3"
+  kind: rule
+  given: "3.10 current from Jan 5 (0.90)"
+  when: "deploy_log (0.95) claims 3.12 'today' at Mar 2"
+  then: "SUPERSEDE, rule R11; 3.10 valid_to Mar 2, historical; 3.12 current; dependents queued for propagation"
+ENG-R12-BACKFILL-INSIDE-CLOSED:
+  task: "1.3"
+  kind: rule
+  given: "3.10 [Jan 5, Mar 2) historical 0.90"
+  when: "email (0.80) at Apr 2: 3.11 from Feb 15 to Feb 20"
+  then: "BACKFILL, rule R12; 3-way split planned (see TL-SPLIT-3WAY)"
+ENG-R12-BACKFILL-BEFORE-FIRST:
+  task: "1.3"
+  kind: edge
+  given: "3.10 current from Jan 5"
+  when: "claim 3.9 stated from 2025-11-01"
+  then: "BACKFILL; 3.9 [Nov 1, Jan 5) historical; R6 not applied (no anchor)"
+
+# ---------- 1.3 timeline ----------
+TL-SPLIT-2WAY:
+  task: "1.3"
+  kind: rule
+  given: "E = [Jan 5, Mar 2)"
+  when: "new value at Feb 15, no end"
+  then: "E = [Jan 5, Feb 15); N = [Feb 15, Mar 2)"
+TL-SPLIT-3WAY:
+  task: "1.3"
+  kind: rule
+  given: "E = [Jan 5, Mar 2)"
+  when: "new value Feb 15 with t_end Feb 20"
+  then: "E = [Jan 5, Feb 15); N = [Feb 15, Feb 20); E' = [Feb 20, Mar 2) copy, SPLIT_FROM E"
+TL-SPLIT-TEND-AT-END:
+  task: "1.3"
+  kind: edge
+  given: "E = [Jan 5, Mar 2)"
+  when: "t_end equals Mar 2"
+  then: "2-way split; no empty copy"
+TL-SPLIT-TEND-PAST-END:
+  task: "1.3"
+  kind: edge
+  given: "E = [Jan 5, Mar 2), next fact starts Mar 2"
+  when: "t_end is Mar 10"
+  then: "N clipped to [Feb 15, Mar 2); the later fact is not overwritten"
+TL-CHAIN-ORDER:
+  task: "1.3"
+  kind: rule
+  given: "timeline 3.10, 3.11, 3.10', 3.12.4"
+  when: "the chain is planned"
+  then: "SUPERSEDES pairs (3.11->3.10), (3.10'->3.11), (3.12.4->3.10')"
+
+# ---------- 1.3 values ----------
+VAL-VERSION-NORMALISE:
+  task: "1.3"
+  kind: rule
+  given: "'Python 3.12.4', 'v3.12', '3.12'"
+  when: "normalise(version)"
+  then: "'3.12.4', '3.12', '3.12'"
+VAL-VERSION-REFINES:
+  task: "1.3"
+  kind: rule
+  given: "old 3.12, new 3.12.4"
+  when: "relation()"
+  then: "refines, no judge call"
+VAL-VERSION-GENERALIZES:
+  task: "1.3"
+  kind: rule
+  given: "old 3.12.4, new 3.12"
+  when: "relation()"
+  then: "generalizes, no judge call"
+VAL-NUMBER-DIFFERENT:
+  task: "1.3"
+  kind: rule
+  given: "number 15 vs 16"
+  when: "relation()"
+  then: "different, no judge call"
+VAL-STRING-NEEDS-JUDGE:
+  task: "1.3"
+  kind: rule
+  given: "strings 'PG16' and 'Postgres 16'"
+  when: "relation() with FakeJudge"
+  then: "the judge is called exactly once"
+
+# ---------- 1.4 seed ----------
+SEED-FILES-LOAD:
+  task: "1.4"
+  kind: rule
+  given: "seed/ yaml files"
+  when: "loaded"
+  then: "11 episodes, claims for each, expected decisions for each"
+SEED-FAKE-EXTRACTOR-REPLAYS:
+  task: "1.4"
+  kind: rule
+  given: "FakeExtractor"
+  when: "asked for E6"
+  then: "returns payments-api runs_python 3.10 prod, implicit, 2026-03-10"
+
+# ---------- 2.1 apply ----------
+DB-APPLY-NEW:
+  task: "2.1"
+  kind: integration
+  given: "empty graph"
+  when: "a NEW plan is applied"
+  then: "Fact, ABOUT, FROM_SOURCE and Decision exist"
+DB-APPLY-SUPERSEDE:
+  task: "2.1"
+  kind: integration
+  given: "3.10 current"
+  when: "a SUPERSEDE plan at Mar 2 is applied"
+  then: "3.10 valid_to Mar 2, historical; 3.12 current; SUPERSEDES edge; Decision DECIDED + AFFECTED"
+DB-APPLY-REFINE:
+  task: "2.1"
+  kind: integration
+  given: "3.12 current"
+  when: "a REFINE plan is applied"
+  then: "3.12 status refined; 3.12.4 current; REFINES edge"
+DB-APPLY-BACKFILL-3WAY:
+  task: "2.1"
+  kind: integration
+  given: "3.10 [Jan 5, Mar 2)"
+  when: "the 3-way BACKFILL plan is applied"
+  then: "three facts with the right windows; SPLIT_FROM edge"
+DB-CHAIN-REBUILD:
+  task: "2.1"
+  kind: integration
+  given: "a key with stale SUPERSEDES edges"
+  when: "chain rebuild runs"
+  then: "exactly n-1 SUPERSEDES edges in valid_from order"
+DB-DECISION-HAS-EPISODE:
+  task: "2.1"
+  kind: integration
+  given: "any applied plan"
+  when: "the graph is inspected"
+  then: "every Decision has exactly one FROM_EPISODE edge"
+
+# ---------- 2.2 worker ----------
+DB-INGEST-IDEMPOTENT:
+  task: "2.2"
+  kind: integration
+  given: "an episode already ingested"
+  when: "the same source_name + occurred_at + text is added again"
+  then: "the same episode id is returned; no new decisions"
+API-ADD-WAIT:
+  task: "2.2"
+  kind: api
+  given: "USE_FAKES=1"
+  when: "POST /memory/add?wait=true with E1"
+  then: "200 with status done and one NEW decision"
+API-EPISODE-STATUS:
+  task: "2.2"
+  kind: api
+  given: "an episode added without wait"
+  when: "GET /memory/episodes/{id} until done"
+  then: "status moves pending -> processing -> done"
+DB-CONCURRENCY-ONE-CURRENT:
+  task: "2.2"
+  kind: integration
+  given: "WORKERS=4"
+  when: "20 conflicting claims on one key are added at once"
+  then: "exactly one current fact; SUPERSEDES chain has no gaps"
+
+# ---------- 2.3 recovery + propagation ----------
+ENG-R13-RESOLVE-AT-GAP:
+  task: "2.3"
+  kind: rule
+  given: "Postgres 15 (0.85) and 16 (0.90) disputed from Mar 20"
+  when: "deploy_log corroborates 16 at Mar 22 (16 -> 0.995; 15 effective 0.837)"
+  then: "RESOLVE: 16 current, 15 rejected, gap 0.158"
+ENG-R13-NO-RESOLVE-BELOW-GAP:
+  task: "2.3"
+  kind: edge
+  given: "a disputed pair with effective gap 0.09"
+  when: "the R13 post-check runs"
+  then: "both stay disputed"
+API-RESOLVE-HUMAN:
+  task: "2.3"
+  kind: api
+  given: "a disputed pair"
+  when: "POST /memory/resolve {winner_fact_id, reason}"
+  then: "winner current, loser rejected, Decision decided_by human with the reason"
+PROP-DEPTH-CAP:
+  task: "2.3"
+  kind: integration
+  given: "chain d4 -> d3 -> d2 -> d1 -> base (DEPENDS_ON)"
+  when: "base is superseded"
+  then: "d1, d2, d3 halved and needs_review; d4 untouched"
+PROP-STALE-FLOOR:
+  task: "2.3"
+  kind: integration
+  given: "dependent at 0.55"
+  when: "its base is superseded"
+  then: "confidence 0.275, status stale"
+PROP-REFINE-DOES-NOT-PROPAGATE:
+  task: "2.3"
+  kind: edge
+  given: "foo depends on 3.12"
+  when: "3.12 is refined to 3.12.4"
+  then: "foo unchanged"
+PROP-BACKFILL-DOES-NOT-REPENALISE:
+  task: "2.3"
+  kind: regression
+  given: "foo depends on closed 3.10, already needs_review at 0.40"
+  when: "a backfill truncates 3.10"
+  then: "foo stays 0.40 (no second halving)"
+PROP-RECORROBORATION-CLEARS:
+  task: "2.3"
+  kind: rule
+  given: "foo needs_review, pre_review_confidence 0.80, now 0.40"
+  when: "a new source (0.90) corroborates foo"
+  then: "needs_review false; confidence noisy_or(0.80, 0.90) = 0.98"
+
+# ---------- 2.4 golden ----------
+GOLD-DECISIONS:
+  task: "2.4"
+  kind: golden
+  given: "seed E1-E11 replayed in occurred_at order with fakes"
+  when: "replay finishes"
+  then: "E1 R0, E2 R0, E3 R11, E4 R3, E5 R1, E6 R6, E7 R8, E9 R0, E10 R10, E11 R3+R13, E8 R12"
+GOLD-FINAL-FACTS:
+  task: "2.4"
+  kind: golden
+  given: "the replayed graph"
+  when: "facts are listed"
+  then: "matches the expected-facts table in spec 3.1 (confidence abs 0.005, dates exact)"
+GOLD-EDGES:
+  task: "2.4"
+  kind: golden
+  given: "the replayed graph"
+  when: "edges are listed"
+  then: "chain 3.10 <- 3.11 <- 3.10' <- 3.12.4; REFINES, REJECTED_BY, SPLIT_FROM, DEPENDS_ON as in spec 3.1"
+GOLD-ASOF-BOUNDARIES:
+  task: "2.4"
+  kind: golden
+  given: "the replayed graph"
+  when: "as-of filter at Feb 14, Feb 15, Feb 19, Feb 20, Mar 1, Mar 2"
+  then: "3.10, 3.11, 3.11, 3.10, 3.10, 3.12.4 (valid_to is exclusive)"
+
+# ---------- 3.x LLM ----------
+LLM-CACHE-HIT:
+  task: "3.1"
+  kind: rule
+  given: "a prompt answered once"
+  when: "the same prompt is sent again"
+  then: "served from cache, no network call"
+LLM-EMBED-DIM:
+  task: "3.1"
+  kind: integration
+  given: "a valid key"
+  when: "embed('payments-api')"
+  then: "a vector of length 768"
+LLM-NO-KEY-CLEAR-ERROR:
+  task: "3.1"
+  kind: edge
+  given: "no GEMINI_API_KEY and an uncached prompt"
+  when: "a call is made"
+  then: "a clear 'key not set' error, not a stack trace"
+EXT-DROP-UNKNOWN-PREDICATE:
+  task: "3.2"
+  kind: edge
+  given: "LLM output with predicate 'uses_language'"
+  when: "validation runs"
+  then: "the claim is dropped and logged"
+EXT-DROP-HALLUCINATED-EVIDENCE:
+  task: "3.2"
+  kind: edge
+  given: "a claim whose evidence is not a substring of the text"
+  when: "validation runs"
+  then: "the claim is dropped"
+EXT-PYTHON-DATE-WINS:
+  task: "3.2"
+  kind: rule
+  given: "'last month' at Apr 2; LLM says 2026-03-15"
+  when: "validation runs"
+  then: "valid_from 2026-03-01, precision month (Python's resolution)"
+EXT-HEDGE-LOWERS-CONFIDENCE:
+  task: "3.2"
+  kind: rule
+  given: "recorded LLM output for 'pretty sure prod is still on 3.10'"
+  when: "extracted"
+  then: "extraction_confidence < 0.7"
+EXT-DEDUPE-IN-EPISODE:
+  task: "3.2"
+  kind: edge
+  given: "the same claim twice in one message"
+  when: "validation runs"
+  then: "one claim"
+RES-ALIAS-MATCH:
+  task: "3.3"
+  kind: rule
+  given: "entity payments-api with alias 'payments-svc'"
+  when: "resolve('payments-svc')"
+  then: "same entity, matched_by alias"
+RES-VECTOR-MATCH:
+  task: "3.3"
+  kind: rule
+  given: "entity payments-api; cosine('payments service') >= 0.85"
+  when: "resolve('payments service')"
+  then: "same entity, alias added"
+RES-CREATE-NEW:
+  task: "3.3"
+  kind: rule
+  given: "no similar entity"
+  when: "resolve('billing-worker')"
+  then: "new entity created"
+VAL-JUDGE-LOW-CONF-UNCLEAR:
+  task: "3.3"
+  kind: rule
+  given: "judge returns same with confidence 0.6"
+  when: "relation()"
+  then: "unclear"
+VAL-JUDGE-CACHED:
+  task: "3.3"
+  kind: edge
+  given: "the same (predicate, old, new) judged once"
+  when: "judged again"
+  then: "no second LLM call"
+EVT-ORDERED-SEQ:
+  task: "3.4"
+  kind: rule
+  given: "a seed replay"
+  when: "events are read"
+  then: "seq strictly increasing, no gaps"
+EVT-REPLAY-FROM-LAST-ID:
+  task: "3.4"
+  kind: edge
+  given: "a client disconnected at seq 10"
+  when: "it reconnects with Last-Event-ID 10"
+  then: "it receives events from seq 11"
+EVT-DECISION-PAYLOAD:
+  task: "3.4"
+  kind: rule
+  given: "the E6 decision"
+  when: "decision.made is emitted"
+  then: "payload has type REJECT, rule_id R6, gap 0.44, decided_by rule"
+
+# ---------- 4.x read ----------
+READ-RRF-NORMALISED:
+  task: "4.1"
+  kind: rule
+  given: "three ranked lists"
+  when: "fused"
+  then: "top score is 1.0, all scores in (0, 1]"
+READ-DISPUTED-PENALTY:
+  task: "4.1"
+  kind: rule
+  given: "two facts with equal relevance and confidence, one disputed"
+  when: "ranked"
+  then: "the disputed one scores 0.9x the other"
+READ-EXPANSION-RANKS-BELOW:
+  task: "4.1"
+  kind: rule
+  given: "a fact reached only by DEPENDS_ON expansion"
+  when: "ranked"
+  then: "r = 0.3; below every direct hit"
+READ-GLOBAL-FALLBACK:
+  task: "4.1"
+  kind: edge
+  given: "a global fact and a prod fact for the same key"
+  when: "searching with context prod"
+  then: "only the prod fact is returned"
+READ-Q1-CURRENT:
+  task: "4.1"
+  kind: integration
+  given: "the golden graph"
+  when: "'What Python version does payments-api run in prod?'"
+  then: "top fact 3.12.4"
+READ-Q3-ASOF-CANARY:
+  task: "4.1"
+  kind: integration
+  given: "the golden graph"
+  when: "as_of 2026-02-17"
+  then: "top fact 3.11"
+READ-STAGING-CONTEXT:
+  task: "4.1"
+  kind: integration
+  given: "the golden graph"
+  when: "'What Python does staging run?'"
+  then: "top fact 3.13 (staging)"
+READ-PARSER-FALLBACK:
+  task: "4.1"
+  kind: edge
+  given: "the LLM parser fails"
+  when: "'what was it on 17 Feb 2026?'"
+  then: "regex fallback yields as_of 2026-02-17"
+ANS-CITATIONS-VALIDATED:
+  task: "4.2"
+  kind: rule
+  given: "an answer citing [F1] and a non-existent [F9]"
+  when: "answer.py post-processes it"
+  then: "F9 is dropped; F1 maps to its fact id"
+ANS-CAVEAT-ADDED-WHEN-MISSING:
+  task: "4.2"
+  kind: rule
+  given: "a used fact is needs_review and the LLM gave no caveat"
+  when: "post-processing"
+  then: "a 'may be outdated' caveat is added"
+ANS-NULL-WHEN-UNKNOWN:
+  task: "4.2"
+  kind: edge
+  given: "no fact matches"
+  when: "answer"
+  then: "answer_value null; text says there is no recorded fact"
+API-HISTORY-ORDER:
+  task: "4.2"
+  kind: api
+  given: "the golden graph"
+  when: "GET /memory/history?entity=payments-api&predicate=runs_python&context=prod"
+  then: "versions in valid_from order, each with its decisions"
+API-EXPLAIN-COMPLETE:
+  task: "4.2"
+  kind: api
+  given: "the golden graph"
+  when: "GET /memory/explain for 3.12.4"
+  then: "sources from deploy_log, ops_chat, health_check; replaced includes 3.12; rival list empty"
+
+# ---------- 4.3-4.4 eval ----------
+EVAL-BASELINE-SAME-PROMPT:
+  task: "4.3"
+  kind: rule
+  given: "a question"
+  when: "both systems build their answer prompts"
+  then: "the prompts differ only in the FACTS block"
+EVAL-STALE-RATE-METRIC:
+  task: "4.3"
+  kind: rule
+  given: "an answer 3.10 to 'current' when 3.10 was valid in Jan"
+  when: "scored"
+  then: "counted as stale"
+EVAL-REPORT-WRITTEN:
+  task: "4.3"
+  kind: rule
+  given: "the seed question set"
+  when: "harness runs with fakes"
+  then: "eval/report.md has MemoryMesh and baseline columns"
+GEN-DETERMINISTIC:
+  task: "4.4"
+  kind: rule
+  given: "seed 1337"
+  when: "generate twice"
+  then: "byte-identical output"
+GEN-LABELS-FROM-PLANT:
+  task: "4.4"
+  kind: rule
+  given: "a planted low-trust stale claim"
+  when: "generated"
+  then: "its label is REJECT, without running the engine"
+GEN-QUESTIONS-AVOID-BOUNDARIES:
+  task: "4.4"
+  kind: edge
+  given: "generated as-of questions"
+  when: "checked"
+  then: "no as_of within 1 day of a change point"
