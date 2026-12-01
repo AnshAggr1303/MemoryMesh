@@ -5,7 +5,7 @@
 PY ?= $(if $(wildcard $(CURDIR)/.venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 TASK ?=
 
-.PHONY: check lint type test-unit test-int cases
+.PHONY: check lint type test-unit test-int test-net cases
 
 check: lint type test-unit
 
@@ -16,10 +16,14 @@ type:
 	cd backend && mypy app
 
 test-unit:
-	cd backend && $(PY) -m pytest -q --strict-markers -m "not integration"
+	cd backend && $(PY) -m pytest -q --strict-markers -m "not integration and not network"
 
 test-int:
 	cd backend && $(PY) -m pytest -q --strict-markers -m integration
+
+test-net:
+	# Real Gemini calls (they cost a little): needs GEMINI_API_KEY in the environment or .env.
+	cd backend && RUN_NETWORK_TESTS=1 $(PY) -m pytest -q --strict-markers -m network
 
 cases:
 	$(PY) scripts/check_cases.py $(if $(TASK),--task $(TASK),)
