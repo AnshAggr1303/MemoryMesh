@@ -130,6 +130,7 @@ class Decision(BaseModel):
     judge: dict[str, Any] | None = None  # raw judge verdict when the LLM was asked
     gap: float | None = None
     created_at: datetime
+    seq: int = 0  # orders decisions of one episode: engine 0, R13 and human resolves after
 
 
 class Plan(BaseModel):

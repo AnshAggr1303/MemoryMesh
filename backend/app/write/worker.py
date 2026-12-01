@@ -13,10 +13,13 @@ from neo4j import AsyncDriver, AsyncManagedTransaction
 from app.config import THRESHOLDS, Thresholds
 from app.graph import episodes, queries
 from app.graph.convert import to_native
-from app.models import Claim, Episode, Fact, Predicate, Relation
+from app.models import Claim, Episode, Fact, FactStatus, Plan, Predicate, Relation
 from app.registry import Registry
 from app.write.apply import apply
+from app.write.dependencies import link_dependencies
+from app.write.disputes import settle_touched
 from app.write.engine import decide
+from app.write.propagate import propagate
 from app.write.resolve import resolve_entity
 from app.write.values import Judge, relation
 
@@ -172,3 +175,17 @@ class Worker:
                     update={"decision": plan.decision.model_copy(update={"judge": verdict})}
                 )
         await apply(plan, tx)
+        await self._after_apply(tx, plan, ep, claim, pred)
+
+    async def _after_apply(
+        self, tx: AsyncManagedTransaction, plan: Plan, ep: Episode, claim: Claim, pred: Predicate
+    ) -> None:
+        """In the write's transaction: link dependencies, penalise dependents, settle disputes."""
+        created = plan.create[0] if plan.create else None
+        if created is not None and claim.depends_on and created.status is not FactStatus.rejected:
+            await link_dependencies(tx, created.id, claim, self._registry)
+        await propagate(plan.propagate_from, tx, self._cfg)
+        touched = (
+            {f.id for f in plan.create} | set(plan.update) | set(plan.decision.affected_fact_ids)
+        )
+        await settle_touched(tx, sorted(touched), ep=ep, claim=claim, pred=pred, cfg=self._cfg)
