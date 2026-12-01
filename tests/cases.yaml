@@ -1020,3 +1020,27 @@ EXT-DEPENDENCY-CLAUSE-NOT-PRIMARY:
   given: "the extraction prompt"
   when: "it is built"
   then: "it carries exactly one worked dependency example whose names are NOT in the seed (bar-lib / billing-worker): the fact 'bar-lib verified_compatible on billing-worker (staging)' with depends_on runs_postgres 15, and an explicit instruction not to also claim billing-worker runs_postgres 15; the example's predicates and context exist in the registry; the ideal answer for the example validates to exactly one claim carrying the dependency"
+EXT-SAMPLING-FRESH-CACHES:
+  task: "3.2"
+  kind: rule
+  given: "a sampling run of N samples per seed episode"
+  when: "the extractor for each sample is built"
+  then: "every sample gets its own fresh, previously unused cache path inside the work directory, never the recorded seed/llm_cache.jsonl, so samples are independent draws and the recording cannot change"
+EXT-SAMPLING-PASS-RATE:
+  task: "3.2"
+  kind: rule
+  given: "N samples per episode, some matching the hand-checked claims, some not, some failing with an LLM error"
+  when: "results are aggregated"
+  then: "per-episode passes out of N; an LLM error counts as a failed sample (and is counted separately), never as a pass; a bug (non-LLM exception) is not swallowed"
+EXT-SAMPLING-REPORT:
+  task: "3.2"
+  kind: rule
+  given: "sampling results, a model name, N and a prompt fingerprint"
+  when: "the Markdown report is rendered"
+  then: "a deterministic report with a per-episode table (pass rate, passes, errors), the overall rate, the episodes that matched in every sample, the diffs seen for failing episodes, the prompt fingerprint and how to reproduce"
+EXT-SAMPLING-CLI-GUARDS:
+  task: "3.2"
+  kind: edge
+  given: "scripts/compare_extraction.py --samples with --offline, or with fewer than 1 sample"
+  when: "the script starts"
+  then: "it refuses before any request (exit 2): fresh samples need the network, and N must be at least 1"
