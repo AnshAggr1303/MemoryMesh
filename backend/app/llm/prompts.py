@@ -35,6 +35,11 @@ Dependencies:
 - Add depends_on only when the message says one fact relies on another
   ("verified on 3.10", "works because", "requires"). Refer to the other fact by entity,
   predicate and value. Never infer a dependency that is not stated.
+- Example: "bar-lib passes on billing-worker staging; it needs Postgres 15" is ONE claim:
+  subject billing-worker, predicate verified_compatible, object bar-lib, context staging,
+  with depends_on (entity billing-worker, predicate runs_postgres, value 15).
+  The clause "it needs Postgres 15" only says what that fact relies on, so it is not a fact
+  of its own: do NOT also return a claim that billing-worker runs_postgres 15.
 
 Report extraction_confidence < 0.7 if the message is hedged ("I think", "pretty sure", "maybe").
 '''

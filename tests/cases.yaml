@@ -1014,3 +1014,9 @@ LLM-ERRORS-REDACT-KEY:
   given: "an SDK or transport error whose message contains the API key"
   when: "it is turned into an LLMError"
   then: "the key is replaced by <redacted>, so it can never reach an episode's stored error string or a log"
+EXT-DEPENDENCY-CLAUSE-NOT-PRIMARY:
+  task: "3.2"
+  kind: rule
+  given: "the extraction prompt"
+  when: "it is built"
+  then: "it carries exactly one worked dependency example whose names are NOT in the seed (bar-lib / billing-worker): the fact 'bar-lib verified_compatible on billing-worker (staging)' with depends_on runs_postgres 15, and an explicit instruction not to also claim billing-worker runs_postgres 15; the example's predicates and context exist in the registry; the ideal answer for the example validates to exactly one claim carrying the dependency"
