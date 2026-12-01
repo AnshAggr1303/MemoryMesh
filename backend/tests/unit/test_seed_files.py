@@ -223,5 +223,8 @@ async def test_seed_files_fake_extractor_returns_a_copy_not_the_recording() -> N
     e6 = {e.id: e for e in load_timeline()}["E6"]
     fake = FakeExtractor()
     first = await fake.extract_claims(e6, [])
+    first[0].object = "9.99"  # a deep copy: editing a claim must not change the recording
     first.clear()
-    assert len(await fake.extract_claims(e6, [])) == 1, "mutating the result must not leak"
+    again = await fake.extract_claims(e6, [])
+    assert len(again) == 1, "mutating the result must not leak"
+    assert again[0].object == "3.10", "the recorded claim itself must be untouched"
