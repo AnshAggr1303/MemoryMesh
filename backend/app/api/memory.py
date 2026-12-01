@@ -65,6 +65,7 @@ async def resolve(body: ResolveIn, request: Request) -> dict[str, Any]:
     plan = plans[0]
     return {
         "decision": plan.decision.model_dump(mode="json"),
+        "decisions": [p.decision.model_dump(mode="json") for p in plans],  # one per loser
         "winner_id": body.winner_fact_id,
         "loser_id": next(i for i in plan.decision.affected_fact_ids if i != body.winner_fact_id),
     }

@@ -153,7 +153,8 @@ RETURN dep.id AS id, hops, newc AS confidence, dep.status AS status
 """
 
 
-# Candidate targets of a depends_on reference; the entity is looked up, never created.
+# Candidate targets of a depends_on reference; the entity is looked up, never created. Closed and
+# disputed facts qualify: a claim can rely on the version that held when it was written.
 DEPENDENCY_TARGETS = """
 MATCH (e:Entity) WHERE e.name_norm = $norm OR $norm IN e.aliases
 MATCH (t:Fact {entity_id: e.id, predicate: $predicate})

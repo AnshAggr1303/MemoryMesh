@@ -828,3 +828,9 @@ API-RESOLVE-422-EMPTY-REASON:
   given: "an empty reason"
   when: "POST /memory/resolve"
   then: "422: a human override must say why"
+DISPUTE-FACT-IN-TWO-PAIRS:
+  task: "backlog"
+  kind: edge
+  given: "a fact W that is disputed with two rivals L1 and L2 (a third conflicting claim against the strongest of a disputed pair)"
+  when: "R13 settles W against L1"
+  then: "L2 is not left stranded as 'disputed' with no disputed partner (needs a design decision: W should stay disputed until all its pairs are settled). Known gap of task 2.3, not yet implemented"

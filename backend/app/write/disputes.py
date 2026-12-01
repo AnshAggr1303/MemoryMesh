@@ -102,7 +102,7 @@ async def resolve_human(
         valid_to=winner.valid_to,
         time_basis=winner.time_basis,
         precision=winner.precision,
-        extraction_confidence=min(max(winner.confidence, 0.0), 1.0),
+        extraction_confidence=winner.confidence,  # Claim validates the 0..1 range
         evidence=reason,
     )
     plans = []
