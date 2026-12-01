@@ -5,8 +5,9 @@ seed/llm_cache.jsonl is a single draw. Sampling takes separate, fresh draws: eve
 its own empty cache file, so nothing is replayed and the recording is never touched.
 """
 
+import asyncio
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -55,16 +56,22 @@ async def run_sampling(
     workdir: Path,
     known_entities: list[str],
     on_episode: Callable[[EpisodeSampling], None] | None = None,
+    delay_s: float = 0.0,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> list[EpisodeSampling]:
     if samples < 1:
         raise ValueError("samples must be at least 1")
     results: list[EpisodeSampling] = []
+    first_request = True
     for ep in episodes:
         drawn: list[SampleResult] = []
         for i in range(1, samples + 1):
             cache_path = workdir / f"{ep.id}-sample{i}.jsonl"
             if cache_path.exists():
                 raise FileExistsError(f"{cache_path} already exists: samples need fresh caches")
+            if delay_s and not first_request:
+                await sleep(delay_s)  # stay under the API's per-minute limit
+            first_request = False
             extractor = make_extractor(cache_path)  # a new extractor, so no state is shared
             try:
                 got = await extractor.extract_claims(ep, known_entities)
@@ -128,6 +135,14 @@ def render_report(
         "",
         f"Episodes matching in every sample: {steady} of {len(results)}",
     ]
+    errored = sum(r.errors for r in results)
+    if errored:
+        out += [
+            "",
+            f"**Note: {errored} of {total} samples failed with an LLM error (a rate limit or an "
+            "outage), not with a wrong answer, so the pass rates above understate the model. "
+            "Rerun with a larger `--delay`.**",
+        ]
     for r in results:
         if r.passes == len(r.samples):
             continue
