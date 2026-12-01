@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from app.models import Fact, FactStatus, Precision, Predicate, TimeBasis
+from app.models import Claim, Episode, Fact, FactStatus, Precision, Predicate, TimeBasis
 
 
 def utc(y: int, m: int, d: int, h: int = 0) -> datetime:
@@ -47,3 +47,35 @@ def fact(
         "text": "payments-api runs_python 3.12 (prod)",
     }
     return Fact(**{**base, **kw})  # type: ignore[arg-type]
+
+
+def claim(object: str = "3.12", **kw: object) -> Claim:  # noqa: A002 - mirrors Claim.object
+    base: dict[str, object] = {
+        "subject": "payments-api",
+        "predicate": "runs_python",
+        "object": object,
+        "context": "prod",
+        "extraction_confidence": 1.0,
+        "evidence": "evidence span",
+    }
+    return Claim(**{**base, **kw})  # type: ignore[arg-type]
+
+
+def episode(
+    source_name: str = "ops_chat",
+    occurred_at: datetime | None = None,
+    trust: float = 0.90,
+    **kw: object,
+) -> Episode:
+    t = occurred_at or utc(2026, 3, 2)
+    base: dict[str, object] = {
+        "id": "ep1",
+        "text": "episode text",
+        "source_name": source_name,
+        "source_type": source_name,
+        "occurred_at": t,
+        "ingested_at": t,
+        "trust": trust,
+        "content_hash": "h-" + source_name,
+    }
+    return Episode(**{**base, **kw})  # type: ignore[arg-type]
