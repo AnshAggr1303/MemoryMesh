@@ -4,6 +4,7 @@ The caller owns the transaction (`session.execute_write`), so any error here rol
 whole plan: a decision is never recorded without its effects.
 """
 
+import json
 from enum import Enum
 from typing import Any
 
@@ -28,6 +29,10 @@ def _plain(value: Any) -> Any:
 def _props(model: BaseModel, **overrides: Any) -> dict[str, Any]:
     props: dict[str, Any] = _plain({**model.model_dump(), **overrides})
     return props
+
+
+def _json(value: dict[str, Any] | None) -> str | None:
+    return None if value is None else json.dumps(value, default=str)
 
 
 async def _run(tx: AsyncManagedTransaction, query: str, **params: Any) -> Any:
@@ -90,9 +95,3 @@ async def apply(plan: Plan, tx: AsyncManagedTransaction) -> None:
         if not plan.create:
             raise ValueError("rebuild_chain needs a created fact to know which key to rebuild")
         await rebuild_chain(tx, plan.create[0].entity_id, d.claim.predicate, d.claim.context)
-
-
-def _json(value: dict[str, Any] | None) -> str | None:
-    import json
-
-    return None if value is None else json.dumps(value, default=str)

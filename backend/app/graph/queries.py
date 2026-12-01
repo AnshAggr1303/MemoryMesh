@@ -62,7 +62,7 @@ DELETE r
 WITH count(*) AS _
 MATCH (f:Fact {entity_id: $entity_id, predicate: $predicate, context: $context})
 WHERE f.status IN ['current', 'historical']
-WITH f ORDER BY f.valid_from
+WITH f ORDER BY f.valid_from, f.recorded_at  // recorded_at breaks ties deterministically
 WITH collect(f) AS fs
 UNWIND range(1, size(fs) - 1) AS i
 WITH fs[i] AS later, fs[i - 1] AS earlier
