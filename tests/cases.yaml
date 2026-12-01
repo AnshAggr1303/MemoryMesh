@@ -1068,6 +1068,48 @@ LLM-ERRORS-REDACT-KEY:
   given: "an SDK or transport error whose message contains the API key"
   when: "it is turned into an LLMError"
   then: "the key is replaced by <redacted>, so it can never reach an episode's stored error string or a log"
+LLM-429-BACKOFF:
+  task: "3.1"
+  kind: rule
+  given: "the transport raises a rate-limit (429) error N times and then succeeds; rng is injected"
+  when: "generate_json is called"
+  then: "rate limits get their own policy: up to 6 attempts, waits base*2**(k-1) (base 2.0 s, each capped at 30 s) times (0.5 + 0.5*rng()); rng 0.0 gives 1,2,4,8,16 and rng 1.0 gives 2,4,8,16,30; 5 failures then success is 6 attempts and returns the answer; the sum of waits never exceeds the 60 s budget; ordinary transient errors keep 3 attempts at 0.5 s doubling"
+LLM-429-GIVES-UP-AFTER-6:
+  task: "3.1"
+  kind: edge
+  given: "six straight 429 errors"
+  when: "generate_json is called"
+  then: "a plain LLMError (not transient) after exactly 6 transport calls and 5 sleeps; the message mentions 6 attempts"
+LLM-429-JITTER:
+  task: "3.1"
+  kind: rule
+  given: "the same sequence of 429 failures run with two different rng values"
+  when: "the waits are recorded"
+  then: "the waits differ between the two runs, and each wait lies inside [d/2, d] where d is the capped exponential delay"
+LLM-429-RETRY-AFTER:
+  task: "3.1"
+  kind: rule
+  given: "a rate-limit error that carries retry_after=7.0, or one that carries none"
+  when: "the client waits before the next attempt"
+  then: "with the hint the wait is exactly 7.0 (no jitter, replaces the computed backoff for that attempt); without it the computed backoff is used"
+LLM-429-RETRY-AFTER-OVER-BUDGET:
+  task: "3.1"
+  kind: edge
+  given: "a rate-limit error whose retry_after (120 s) is larger than the remaining 60 s budget"
+  when: "generate_json is called"
+  then: "gives up at once with a plain LLMError: no sleep and one transport call (never sleep minutes)"
+LLM-429-GEMINI-RETRY-AFTER:
+  task: "3.1"
+  kind: rule
+  given: "a Gemini APIError with code 429, with a Retry-After header (seconds or HTTP-date), a RetryInfo.retryDelay body detail, a garbage or negative hint, or no hint"
+  when: "the transport turns it into an error"
+  then: "RateLimitError (still a TransientLLMError) with retry_after 12.0 from the header, a non-negative number for a future HTTP-date, 34.0 from retryDelay '34s' when no header (header wins when both); None for none, garbage or negative; the API key stays redacted"
+LLM-429-MIXED-ERRORS:
+  task: "3.1"
+  kind: edge
+  given: "the sequence 429, 429, 503, 503 (attempts counted across the whole call; the limit is judged by the class of the last error: 429 -> 6, otherwise 3)"
+  when: "generate_json is called"
+  then: "stops after the 3rd call (the 503 meets the short limit of 3) with a plain LLMError"
 EXT-DEPENDENCY-CLAUSE-NOT-PRIMARY:
   task: "3.2"
   kind: rule
