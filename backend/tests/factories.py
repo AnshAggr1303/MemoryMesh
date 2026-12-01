@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from app.models import Claim, Episode, Fact, FactStatus, Precision, Predicate, TimeBasis
+from app.models import Claim, Episode, EpisodeIn, Fact, FactStatus, Precision, Predicate, TimeBasis
 
 
 def utc(y: int, m: int, d: int, h: int = 0) -> datetime:
@@ -87,3 +87,18 @@ def node_props(model: object) -> dict[str, object]:
 
     data = model.model_dump()  # type: ignore[attr-defined]
     return {k: (v.value if isinstance(v, Enum) else v) for k, v in data.items()}
+
+
+def episode_in(
+    text: str = "payments-api runs Python 3.10 in prod.",
+    source_name: str = "payments-runbook",
+    source_type: str = "runbook",
+    occurred_at: datetime | None = None,
+) -> EpisodeIn:
+    """E1 of the seed by default; the add-API input."""
+    return EpisodeIn(
+        text=text,
+        source_name=source_name,
+        source_type=source_type,
+        occurred_at=occurred_at or utc(2026, 1, 5),
+    )

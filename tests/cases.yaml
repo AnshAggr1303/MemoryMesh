@@ -768,3 +768,27 @@ DB-APPLY-MISSING-REFS:
   given: "a plan that creates a fact for an unknown entity, or an unknown episode"
   when: "applied"
   then: "LookupError and no fact exists: nothing is silently skipped"
+DB-LOCK-SERIALISES-SAME-KEY:
+  task: "2.2"
+  kind: edge
+  given: "WORKERS=4 and every stage-B transaction pauses between reading candidates and applying (a wide race window)"
+  when: "10 conflicting claims on one key are added at once"
+  then: "still exactly one current fact and a gap-free chain: only the FactKey lock can guarantee this (verified by removing the lock, which makes this test fail)"
+API-ADD-503-NO-EXTRACTOR:
+  task: "2.2"
+  kind: edge
+  given: "no USE_FAKES and no extractor injected"
+  when: "POST /memory/add"
+  then: "503 with a message naming USE_FAKES; nothing is stored"
+API-ADD-UNKNOWN-PREDICATE-FAILS:
+  task: "2.2"
+  kind: edge
+  given: "an extractor returns a claim whose predicate is not in the registry"
+  when: "the episode is processed"
+  then: "episode status failed with an 'unknown predicate' error, and no fact is written"
+DB-INGEST-DIFFERENT-OCCURRED-AT:
+  task: "2.2"
+  kind: edge
+  given: "the same text and source added with a different occurred_at"
+  when: "ingest()"
+  then: "a new episode (the hash includes occurred_at), so a real repeat on another day is not dropped"

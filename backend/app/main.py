@@ -3,23 +3,48 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.api import admin
+from app.api import admin, memory
+from app.clock import Clock, SystemClock
 from app.config import get_settings
 from app.graph.db import apply_schema, make_driver
+from app.llm.fakes import FakeJudge, SeedReplayExtractor
+from app.registry import load_registry
+from app.write.values import Judge
+from app.write.worker import Extractor, Worker
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    driver = make_driver(get_settings())
-    await apply_schema(driver)
-    app.state.driver = driver
-    try:
-        yield
-    finally:
-        await driver.close()
+def create_app(
+    *,
+    extractor: Extractor | None = None,
+    judge: Judge | None = None,
+    clock: Clock | None = None,
+    workers: int | None = None,
+) -> FastAPI:
+    """Dependencies are injectable so tests can pass gated or custom extractors."""
 
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        settings = get_settings()
+        driver = make_driver(settings)
+        await apply_schema(driver)
+        ext, jdg = extractor, judge
+        if settings.use_fakes:
+            ext = ext or SeedReplayExtractor()
+            jdg = jdg or FakeJudge()
+        registry = load_registry()
+        worker = Worker(driver, registry, ext, jdg, workers=workers or settings.workers)
+        await worker.start()
+        app.state.driver = driver
+        app.state.registry = registry
+        app.state.clock = clock or SystemClock()
+        app.state.worker = worker
+        try:
+            yield
+        finally:
+            await worker.stop()
+            await driver.close()
 
-def create_app() -> FastAPI:
     app = FastAPI(title="MemoryMesh", lifespan=lifespan)
     app.include_router(admin.router)
+    app.include_router(memory.router)
     return app

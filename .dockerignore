@@ -1,0 +1,13 @@
+# The backend image is built from the repo root, so keep the context small and free of secrets.
+.git
+.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+.env
+.env.*
+!.env.example
+docs
+frontend
+node_modules
