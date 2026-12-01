@@ -336,7 +336,9 @@ def test_plan_with_unknown_edge_type_rolls_back_everything(
         assert ids == ["f310"], "failed plan must leave no new Fact"
         assert await _rows(driver, "MATCH (d:Decision) RETURN d") == [], "no Decision on rollback"
         old = await _fact(driver, "f310")
-        assert old["valid_to"] is None and old["status"] == "current", "update must roll back too"
+        assert old.get("valid_to") is None and old["status"] == "current", (
+            "update must roll back too"
+        )
 
     run_db(go)
 
