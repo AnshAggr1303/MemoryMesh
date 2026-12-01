@@ -1,13 +1,63 @@
 """Shared pytest setup. Task 1.1 extends this with fixtures (Neo4j session, fakes)."""
 
+import asyncio
+import os
+from collections.abc import Awaitable, Callable
+from typing import Any, TypeVar
+
 import pytest
 
 
 def pytest_configure(config: pytest.Config) -> None:
     # Registered so --strict-markers accepts them.
-    config.addinivalue_line(
-        "markers", "case(id): links a test to a named case in tests/cases.yaml"
-    )
-    config.addinivalue_line(
-        "markers", "integration: needs a running Neo4j (make test-int)"
-    )
+    config.addinivalue_line("markers", "case(id): links a test to a named case in tests/cases.yaml")
+    config.addinivalue_line("markers", "integration: needs a running Neo4j (make test-int)")
+
+
+# ---- Neo4j fixtures (integration tests only; sync wrappers over asyncio.run) ----
+T = TypeVar("T")
+
+
+@pytest.fixture(scope="session")
+def neo4j_conn() -> dict[str, str]:
+    return {
+        "uri": os.environ.get("NEO4J_URI", "bolt://localhost:7687"),
+        "user": os.environ.get("NEO4J_USER", "neo4j"),
+        "password": os.environ.get("NEO4J_PASSWORD", "testpassword"),
+    }
+
+
+@pytest.fixture
+def run_db(neo4j_conn: dict[str, str]) -> Callable[[Callable[[Any], Awaitable[T]]], T]:
+    """Run `async def fn(driver)` on a fresh driver and loop; returns fn's result."""
+    from neo4j import AsyncGraphDatabase
+
+    def _run(fn: Callable[[Any], Awaitable[T]]) -> T:
+        async def _main() -> T:
+            driver = AsyncGraphDatabase.driver(
+                neo4j_conn["uri"], auth=(neo4j_conn["user"], neo4j_conn["password"])
+            )
+            try:
+                return await fn(driver)
+            finally:
+                await driver.close()
+
+        return asyncio.run(_main())
+
+    return _run
+
+
+@pytest.fixture
+def empty_schema(run_db: Callable[[Callable[[Any], Awaitable[Any]]], Any]) -> None:
+    """Drop every constraint and index so schema.cypher starts from an empty schema."""
+
+    async def _drop(driver: Any) -> None:
+        async with driver.session() as s:
+            res = await s.run("SHOW CONSTRAINTS YIELD name")
+            for r in [r async for r in res]:
+                await s.run(f"DROP CONSTRAINT `{r['name']}` IF EXISTS")
+            res = await s.run("SHOW INDEXES YIELD name, type WHERE type <> 'LOOKUP'")
+            for r in [r async for r in res]:
+                await s.run(f"DROP INDEX `{r['name']}` IF EXISTS")
+
+    run_db(_drop)

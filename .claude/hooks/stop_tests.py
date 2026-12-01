@@ -14,12 +14,17 @@ from pathlib import Path
 def changed_python(root: Path) -> bool:
     out = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=all"],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
+        cwd=root, capture_output=True, text=True, check=False,
     ).stdout
     return any(line.rstrip().endswith(".py") for line in out.splitlines())
+
+
+def project_python(root: Path, backend: Path) -> str:
+    # Use the project venv when present; the system python lacks the project deps.
+    for candidate in (root / ".venv/bin/python", backend / ".venv/bin/python"):
+        if candidate.exists():
+            return str(candidate)
+    return sys.executable or "python3"
 
 
 def main() -> int:
@@ -31,24 +36,14 @@ def main() -> int:
     backend = root / "backend"
     if not (backend / "tests").exists() or not changed_python(root):
         return 0
+    cmd = [
+        project_python(root, backend), "-m", "pytest", "-q", "-x", "--no-header",
+        "-m", "not integration",
+        # Don't even import DB test folders: they need Neo4j deps and a live database.
+        "--ignore=tests/integration", "--ignore=tests/golden",
+    ]
     try:
-        result = subprocess.run(
-            [
-                "python3",
-                "-m",
-                "pytest",
-                "-q",
-                "-x",
-                "-m",
-                "not integration",
-                "--no-header",
-            ],
-            cwd=backend,
-            capture_output=True,
-            text=True,
-            timeout=150,
-            check=False,
-        )
+        result = subprocess.run(cmd, cwd=backend, capture_output=True, text=True, timeout=150, check=False)
     except subprocess.TimeoutExpired:
         print("Unit tests timed out after 150 s; check for a hang.", file=sys.stderr)
         return 2
@@ -56,9 +51,7 @@ def main() -> int:
     if result.returncode in (0, 5):
         return 0
     tail = "\n".join((result.stdout + result.stderr).splitlines()[-40:])
-    print(
-        f"Unit tests are failing. Fix them before finishing:\n{tail}", file=sys.stderr
-    )
+    print(f"Unit tests are failing. Fix them before finishing:\n{tail}", file=sys.stderr)
     return 2
 
 
