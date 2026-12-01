@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 import pytest
+
 from app.confidence import effective, noisy_or
 from factories import fact, predicate, utc
 
@@ -46,3 +47,9 @@ def test_e6_gap_between_decayed_fact_and_weak_claim_is_044():
     f = fact(0.995, last_confirmed_at=utc(2026, 3, 2))
     eff = effective(f, utc(2026, 3, 10), predicate(half_life_days=90))
     assert eff - 0.50 == pytest.approx(0.44, abs=0.005), "E6 gap must land in the REJECT band"
+
+
+@pytest.mark.case("CONF-DECAY-NEVER-INCREASES")
+def test_effective_before_last_confirmed_is_stored_confidence():
+    f = fact(confidence=0.8, last_confirmed_at=utc(2026, 3, 10))
+    assert effective(f, utc(2026, 3, 1), predicate(half_life_days=90)) == 0.8

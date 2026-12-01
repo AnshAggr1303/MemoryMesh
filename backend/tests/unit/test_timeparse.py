@@ -1,8 +1,8 @@
 import pytest
-from app.write.timeparse import comparable, finalize_time, parse_stated, resolve_relative
-from factories import utc
 
 from app.models import Precision, TimeBasis
+from app.write.timeparse import comparable, finalize_time, parse_stated, resolve_relative
+from factories import utc
 
 
 @pytest.mark.case("TIME-STATED-MONTH")
@@ -68,3 +68,19 @@ def test_distinct_days_are_comparable():
         "same day overlaps"
     )
     assert comparable(utc(2026, 2, 5), Precision.day, utc(2026, 3, 1), Precision.month) is True
+
+
+@pytest.mark.case("TIME-COMPARABLE-ADJACENT-WINDOWS")
+def test_touching_windows_are_comparable():
+    assert comparable(utc(2026, 3, 31), Precision.day, utc(2026, 4, 1), Precision.month)
+
+
+@pytest.mark.case("TIME-RELATIVE-LAST-MONTH-JANUARY")
+def test_last_month_in_january_rolls_back_a_year():
+    assert resolve_relative("last month", utc(2026, 1, 15)) == (utc(2025, 12, 1), Precision.month)
+
+
+@pytest.mark.case("TIME-STATED-BEATS-RELATIVE")
+def test_stated_date_wins_over_relative_phrase():
+    got = finalize_time("last month, on 2026-03-20", utc(2026, 4, 2))
+    assert got == (utc(2026, 3, 20), TimeBasis.stated, Precision.day)
