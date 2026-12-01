@@ -65,3 +65,22 @@ async def test_unequal_strings_call_the_judge_exactly_once():
 @pytest.mark.case("VAL-STRING-NEEDS-JUDGE")
 def test_rule_relation_returns_none_for_unequal_strings():
     assert rule_relation("postgres 16", "pg16", "string") is None, "None means 'ask the judge'"
+
+
+@pytest.mark.case("VAL-JUDGE-EXCEPTION-UNCLEAR")
+async def test_judge_exception_becomes_unclear():
+    judge = FakeJudge(exc=TimeoutError("slow"))
+    rel, verdict = await relation("PG16", "Postgres 16", predicate(value_type="string"), judge)
+    assert (rel, verdict) == (Relation.unclear, None), "a failure must never overwrite a fact"
+    assert judge.calls == 1
+
+
+@pytest.mark.case("VAL-NUMBER-NORMALISE")
+def test_number_normalise_drops_trailing_zero():
+    assert normalise("15.0", "number") == normalise("15", "number") == "15"
+
+
+@pytest.mark.case("VAL-BOOL-NORMALISE")
+def test_bool_normalise_maps_yes_no_true_false():
+    got = [normalise(v, "bool") for v in ("yes", "No", "TRUE", "false")]
+    assert got == ["true", "false", "true", "false"]

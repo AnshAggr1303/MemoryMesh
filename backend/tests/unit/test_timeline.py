@@ -98,3 +98,25 @@ def test_supersedes_chain_skips_rejected_and_refined_facts():
     assert supersedes_chain([a, rej, ref, d]) == [("d", "SUPERSEDES", "a")], (
         "only current/historical facts are on the chain"
     )
+
+
+@pytest.mark.case("TL-SPLIT-BEFORE-FIRST")
+def test_split_before_first_fact_ends_at_first_fact_start():
+    first = fact(0.90, last_confirmed_at=JAN5, valid_from=JAN5, id="f1")
+    nov = utc(2025, 11, 1)
+    for t_end in (None, utc(2026, 2, 1)):  # past F1's start is clipped too
+        n = new_n(valid_to=t_end).model_copy(update={"valid_from": nov})
+        created, updates = resplit([first], n)
+        assert updates == {}, "F1 is not modified"
+        assert (created[0].valid_from, created[0].valid_to) == (nov, JAN5)
+
+
+@pytest.mark.case("TL-SPLIT-IN-GAP")
+def test_split_in_gap_ends_at_next_fact_start():
+    a = fact(0.90, last_confirmed_at=JAN5, valid_from=JAN5, valid_to=utc(2026, 1, 20), id="a")
+    b = fact(0.90, last_confirmed_at=MAR2, valid_from=MAR2, id="b")
+    created, updates = resplit([a, b], new_n())  # N starts Feb 15, inside the gap
+    assert updates == {}
+    assert (created[0].valid_from, created[0].valid_to) == (FEB15, MAR2)
+    clipped, _ = resplit([a, b], new_n(valid_to=FEB20))
+    assert clipped[0].valid_to == FEB20, "an earlier t_end wins over the next fact's start"

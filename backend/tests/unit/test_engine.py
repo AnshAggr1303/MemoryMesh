@@ -151,7 +151,7 @@ def test_independent_source_revives_rejected_claim_with_combined_confidence():
     assert plan.decision.judge is not None and "inner_rule" in plan.decision.judge
 
 
-@pytest.mark.case("ENG-R5-REVIVE-INDEPENDENT-SOURCE")
+@pytest.mark.case("ENG-R5-REVIVE-STILL-REJECTED")
 def test_revival_that_still_loses_the_gap_stores_rejected_with_combined_confidence():
     cur = fact(0.995, last_confirmed_at=MAR12, valid_from=MAR2)
     plan = run(
@@ -346,3 +346,13 @@ def test_claim_before_first_fact_backfills_and_skips_reject_gate():
     assert (n.valid_from, n.valid_to, n.status) == (utc(2025, 11, 1), JAN5, FactStatus.historical)
     assert plan.update == {}, "F1 is not modified"
     assert plan.rebuild_chain is True
+
+
+@pytest.mark.case("ENG-R3-EARLIER-NOT-COMPARABLE-NO-MOVE")
+def test_earlier_duplicate_in_same_window_does_not_move_valid_from():
+    e = fact(0.90, last_confirmed_at=MAR2, valid_from=MAR2)
+    # a month-precision claim for March overlaps the day-precision fact on Mar 2
+    clm = claim("Python 3.12", valid_from=utc(2026, 3, 1), precision="month")
+    plan = run(clm, 0.90, episode("runbook", MAR10), [e], {"f1": R.same})
+    assert plan.decision.type == DecisionType.DUPLICATE
+    assert "valid_from" not in plan.update["f1"], "order unknown, so the start is not moved"

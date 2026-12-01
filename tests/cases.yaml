@@ -678,3 +678,45 @@ TIME-RELATIVE-NUMBER-WORDS:
   given: "'two months ago', anchor 2026-04-02; and 'Saturday' / 'last weekend'"
   when: "resolve_relative()"
   then: "2026-02-01 month; the word fragments do not match today or last week"
+ENG-R5-REVIVE-STILL-REJECTED:
+  task: "1.3"
+  kind: edge
+  given: "rejected 3.10 at 0.30 from 'priya'; current 3.12 at 0.995; independent source claims 3.10 at 0.50"
+  when: "decide()"
+  then: "combined 0.65 still loses the gap: REJECT (R6), stored rejected at 0.65"
+ENG-R3-EARLIER-NOT-COMPARABLE-NO-MOVE:
+  task: "1.3"
+  kind: edge
+  given: "same value, claim time overlaps E.valid_from's precision window"
+  when: "decide()"
+  then: "DUPLICATE, but valid_from is not moved"
+TL-SPLIT-BEFORE-FIRST:
+  task: "1.3"
+  kind: edge
+  given: "t before F1, t_end None or after F1.valid_from"
+  when: "resplit()"
+  then: "N = [t, F1.valid_from), no updates, F1 untouched"
+TL-SPLIT-IN-GAP:
+  task: "1.3"
+  kind: edge
+  given: "t in a gap between two facts"
+  when: "resplit()"
+  then: "N = [t, min(t_end, next.valid_from)), no updates"
+VAL-JUDGE-EXCEPTION-UNCLEAR:
+  task: "1.3"
+  kind: edge
+  given: "the judge raises (timeout or bad output)"
+  when: "relation()"
+  then: "unclear with no verdict, so the engine disputes instead of guessing"
+VAL-NUMBER-NORMALISE:
+  task: "1.3"
+  kind: edge
+  given: "'15.0' and '15' as numbers"
+  when: "normalise()"
+  then: "both '15'"
+VAL-BOOL-NORMALISE:
+  task: "1.3"
+  kind: edge
+  given: "yes / No / TRUE / false"
+  when: "normalise()"
+  then: "'true', 'false', 'true', 'false'"

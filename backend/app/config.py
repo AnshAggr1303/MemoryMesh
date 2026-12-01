@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -16,3 +17,18 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+@dataclass(frozen=True)
+class Thresholds:
+    """Every tunable number of the conflict engine (spec 2D); tune on the seed only."""
+
+    REJECT_GAP: float = 0.30  # R6: how much stronger an existing fact must be to reject a claim
+    RESOLVE_GAP: float = 0.10  # R13: lead needed to settle a dispute
+    JUDGE_MIN_CONF: float = 0.70  # below this the judge's relation counts as unclear (R7)
+    DEP_FACTOR: float = 0.50  # confidence multiplier for dependents
+    DEP_DEPTH: int = 3  # max DEPENDS_ON hops
+    STALE_FLOOR: float = 0.30  # a dependent below this becomes stale
+
+
+THRESHOLDS = Thresholds()
