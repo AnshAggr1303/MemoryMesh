@@ -834,3 +834,27 @@ DISPUTE-FACT-IN-TWO-PAIRS:
   given: "a fact W that is disputed with two rivals L1 and L2 (a third conflicting claim against the strongest of a disputed pair)"
   when: "R13 settles W against L1"
   then: "L2 is not left stranded as 'disputed' with no disputed partner (needs a design decision: W should stay disputed until all its pairs are settled). Known gap of task 2.3, not yet implemented"
+GOLD-REPLAY-DETERMINISTIC:
+  task: "2.4"
+  kind: golden
+  given: "the seed replayed twice, with the graph wiped in between"
+  when: "both replays finish"
+  then: "identical fact snapshot (key, context, value, dates, status, confidence, needs_review) and identical decisions per seed episode: the replay has no hidden nondeterminism"
+DB-DATETIME-ROUNDTRIP-OFFSET:
+  task: "2.4"
+  kind: regression
+  given: "a timestamp that Neo4j hands back with a zone-id timezone ('UTC') and that is written back (REFINE inherits valid_from)"
+  when: "it is read with to_native and written again"
+  then: "always a fixed UTC offset (datetime.UTC), never a zone id: otherwise the same instant is stored in two representations and Neo4j's = / <= treat it as a different value at exact boundaries (found by GOLD-ASOF-BOUNDARIES at Mar 2)"
+DB-DATETIME-NAIVE-IS-UTC:
+  task: "2.4"
+  kind: regression
+  given: "a timestamp with no timezone (a naive occurred_at posted to /memory/add, or a Neo4j local datetime) on a server whose local zone is not UTC"
+  when: "it is normalised, ingested or read back"
+  then: "it is taken as UTC, never as server-local time (no silent shift), and equal instants hash to the same episode"
+TEST-DB-WIPE-GUARD:
+  task: "2.4"
+  kind: edge
+  given: "NEO4J_URI pointing at a host that is not localhost"
+  when: "a test fixture is about to wipe the graph"
+  then: "refused (fail) unless NEO4J_ALLOW_WIPE=1; localhost, 127.0.0.1 and ::1 are allowed"

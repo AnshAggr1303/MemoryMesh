@@ -200,3 +200,21 @@ GET_FACT_KEY = """
 MATCH (f:Fact {id: $id})
 RETURN f.entity_id AS entity_id, f.predicate AS predicate, f.context AS context
 """
+
+# --- read path (spec 2C) ----------------------------------------------------------------------
+
+# As-of filter: valid time, context and optional transaction time. `historical` is included on
+# purpose: time does the filtering, not the status label. valid_to is exclusive.
+AS_OF_FILTER = """
+MATCH (f:Fact) WHERE f.id IN $ids
+  AND f.status IN $statuses              // current, historical, disputed (+ stale if asked)
+  AND f.valid_from <= $as_of
+  AND (f.valid_to IS NULL OR f.valid_to > $as_of)
+  AND ($context IS NULL OR f.context IN [$context, 'global'])
+  AND ($known_at IS NULL OR (f.recorded_at <= $known_at
+       AND (f.retracted_at IS NULL OR f.retracted_at > $known_at)))
+MATCH (f)-[:ABOUT]->(e:Entity)
+RETURN f {.*, embedding: null} AS fact, e.name AS entity,
+  [(f)-[:FROM_SOURCE]->(ep:Episode) |
+     ep {.id, .source_name, .source_type, .trust, .occurred_at, .text}] AS sources
+"""

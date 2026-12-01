@@ -5,6 +5,7 @@ whole plan: a decision is never recorded without its effects.
 """
 
 import json
+from datetime import datetime
 from enum import Enum
 from typing import Any
 
@@ -12,13 +13,16 @@ from neo4j import AsyncManagedTransaction
 from pydantic import BaseModel
 
 from app.graph import queries
+from app.graph.convert import as_utc
 from app.models import Plan
 
 
 def _plain(value: Any) -> Any:
-    """Enums become their string values; Neo4j properties can't hold enum objects."""
+    """Enums become strings, aware datetimes a UTC offset: forms Neo4j stores consistently."""
     if isinstance(value, Enum):
         return value.value
+    if isinstance(value, datetime):
+        return as_utc(value)  # one stored representation per instant
     if isinstance(value, dict):
         return {k: _plain(v) for k, v in value.items()}
     if isinstance(value, list):
