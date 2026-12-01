@@ -6,6 +6,8 @@ Model: `gemini-3.5-flash-lite` | Samples per episode: 3 | Date: 2026-12-01 | Pro
 
 The recording in `seed/llm_cache.jsonl` is a single draw: the model is not deterministic even at temperature 0, so one recorded answer can be luckier or unluckier than the model's usual behaviour. These samples are separate, fresh draws (each in its own throwaway cache) that never touch the recording. An LLM error counts as a failed sample.
 
+With only 3 samples per episode these are indicative counts, not estimates.
+
 ## Per-episode pass rate
 
 | Episode | Pass rate | Passes | Errors | Text |

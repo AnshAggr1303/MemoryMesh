@@ -91,9 +91,16 @@ def _percent(part: int, whole: int) -> int:
     return int(100 * part / whole + 0.5)
 
 
+def _oneline(text: str) -> str:
+    """Model and episode text is untrusted Markdown input: one line, and no backticks that could
+    open or close a code span."""
+    return " ".join(text.split()).replace("`", "'")
+
+
 def _cell(text: str) -> str:
-    text = text.replace("|", "\\|")
-    return text if len(text) <= TEXT_WIDTH else text[: TEXT_WIDTH - 3] + "..."
+    text = _oneline(text)
+    text = text if len(text) <= TEXT_WIDTH else text[: TEXT_WIDTH - 3] + "..."
+    return text.replace("|", "\\|")  # escape last, so the cut cannot land inside an escape
 
 
 def render_report(
@@ -121,6 +128,9 @@ def render_report(
         "model's usual behaviour. These samples are separate, fresh draws (each in its own "
         "throwaway cache) that never touch the recording. An LLM error counts as a failed sample.",
         "",
+        f"With only {samples} sample{'s' if samples != 1 else ''} per episode these are "
+        "indicative counts, not estimates.",
+        "",
         "## Per-episode pass rate",
         "",
         "| Episode | Pass rate | Passes | Errors | Text |",
@@ -139,9 +149,11 @@ def render_report(
     if errored:
         out += [
             "",
-            f"**Note: {errored} of {total} samples failed with an LLM error (a rate limit or an "
-            "outage), not with a wrong answer, so the pass rates above understate the model. "
-            "Rerun with a larger `--delay`.**",
+            f"**Note: {errored} of {total} samples failed with an LLM error (a rate limit, an "
+            "outage or an unusable answer) and count as failed. Rate limits and outages say "
+            "nothing about the model, so the pass rates above may understate it; an unusable "
+            "answer is a real model failure. Rerun with a larger `--delay` to rule out rate "
+            "limits.**",
         ]
     for r in results:
         if r.passes == len(r.samples):
@@ -149,8 +161,10 @@ def render_report(
         seen: Counter[str] = Counter()
         for s in r.samples:
             if s.error is not None:
-                seen[f"{s.error.splitlines()[0][:200]} (LLM error)"] += 1
-            seen.update(set(s.problems))  # once per sample, however many times it repeats
+                seen[f"{_oneline(s.error)[:200]} (LLM error)"] += 1
+            seen.update(
+                {_oneline(line) for line in s.problems}
+            )  # once per sample, however many times it repeats
         out += ["", f"### {r.episode_id}: what failed", ""]
         out += [f"- `{line}`: {n} of {len(r.samples)} samples" for line, n in seen.most_common()]
     out += [
