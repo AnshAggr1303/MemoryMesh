@@ -92,3 +92,15 @@ def test_extra_registry_predicate_shows_up_in_the_schema() -> None:
     item = extract_schema(with_extra())["properties"]["claims"]["items"]["properties"]
     assert "uses_cache" in item["predicate"]["enum"]
     assert "qa" in item["context"]["enum"]
+
+
+@pytest.mark.case("EXT-SAMPLING-REPORT")
+def test_prompt_fingerprint_is_8_hex_chars_stable_and_registry_sensitive() -> None:
+    import re
+
+    from app.llm.prompts import prompt_fingerprint
+
+    fp = prompt_fingerprint(REG)
+    assert re.fullmatch(r"[0-9a-f]{8}", fp)
+    assert prompt_fingerprint(REG) == fp, "same registry must give the same fingerprint"
+    assert prompt_fingerprint(with_extra()) != fp, "a registry-driven schema change must change it"
