@@ -22,8 +22,7 @@ async def _snapshot(driver: Any) -> tuple[list[str], list[str]]:
 async def _vector_indexes(driver: Any) -> dict[str, dict[str, Any]]:
     async with driver.session() as s:
         res = await s.run(
-            "SHOW INDEXES YIELD name, type, options WHERE type = 'VECTOR' "
-            "RETURN name, options"
+            "SHOW INDEXES YIELD name, type, options WHERE type = 'VECTOR' RETURN name, options"
         )
         return {r["name"]: r["options"] async for r in res}
 

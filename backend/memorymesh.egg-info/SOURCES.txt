@@ -1,0 +1,6 @@
+pyproject.toml
+memorymesh.egg-info/PKG-INFO
+memorymesh.egg-info/SOURCES.txt
+memorymesh.egg-info/dependency_links.txt
+memorymesh.egg-info/requires.txt
+memorymesh.egg-info/top_level.txt

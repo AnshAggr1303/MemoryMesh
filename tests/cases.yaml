@@ -630,3 +630,9 @@ GEN-QUESTIONS-AVOID-BOUNDARIES:
   given: "generated as-of questions"
   when: "checked"
   then: "no as_of within 1 day of a change point"
+DB-SCHEMA-FILE-IDEMPOTENT-STATEMENTS:
+  task: "1.1"
+  kind: unit
+  given: "graph/schema.cypher"
+  when: "it is split into statements"
+  then: "15 statements, each with IF NOT EXISTS, so applying on every start is safe"
