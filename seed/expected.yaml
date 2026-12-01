@@ -1,0 +1,46 @@
+# Golden expectations (spec 3.1). Confidence tolerance +-0.005, dates exact.
+# Values are quoted so "3.10" is not read as the float 3.1.
+decisions:
+  E1: {types: [NEW], rules: [R0]}
+  E2: {types: [NEW], rules: [R0]}
+  E3: {types: [SUPERSEDE], rules: [R11]}   # foo -> needs_review
+  E4: {types: [DUPLICATE], rules: [R3]}
+  E5: {types: [COEXIST], rules: [R1]}
+  E6: {types: [REJECT], rules: [R6]}
+  E7: {types: [REFINE], rules: [R8]}
+  E8: {types: [BACKFILL], rules: [R12]}    # late fact: replayed last
+  E9: {types: [NEW], rules: [R0]}
+  E10: {types: [DISPUTE], rules: [R10]}
+  E11: {types: [DUPLICATE, RESOLVE], rules: [R3, R13]}
+
+final_facts:
+  - {key: payments-api/runs_python, context: prod, value: "3.10", valid_from: "2026-01-05", valid_to: "2026-02-15", status: historical, confidence: 0.900}
+  - {key: payments-api/runs_python, context: prod, value: "3.11", valid_from: "2026-02-15", valid_to: "2026-02-20", status: historical, confidence: 0.800}
+  - {key: payments-api/runs_python, context: prod, value: "3.10", valid_from: "2026-02-20", valid_to: "2026-03-02", status: historical, confidence: 0.900}  # split copy
+  - {key: payments-api/runs_python, context: prod, value: "3.12", valid_from: "2026-03-02", valid_to: null, status: refined, confidence: 0.995}
+  - {key: payments-api/runs_python, context: prod, value: "3.12.4", valid_from: "2026-03-02", valid_to: null, status: current, confidence: 0.9995}
+  - {key: payments-api/runs_python, context: prod, value: "3.10", valid_from: "2026-03-10", valid_to: null, status: rejected, confidence: 0.500}  # intern
+  - {key: payments-api/runs_python, context: staging, value: "3.13", valid_from: "2026-03-05", valid_to: null, status: current, confidence: 0.950}
+  - {key: payments-api/verified_compatible, context: prod, value: "foo", valid_from: "2026-01-20", valid_to: null, status: current, needs_review: true, confidence: 0.400}
+  - {key: payments-api/runs_postgres, context: prod, value: "15", valid_from: "2026-03-20", valid_to: null, status: rejected, confidence: 0.850}
+  - {key: payments-api/runs_postgres, context: prod, value: "16", valid_from: "2026-03-20", valid_to: null, status: current, confidence: 0.995}
+
+# A fact is referenced by value + valid_from (the intern's 3.10, the split copy and the original differ by date).
+edges:
+  supersedes_chain:   # runs_python (prod), oldest first; each SUPERSEDES the previous one
+    - {value: "3.10", valid_from: "2026-01-05"}
+    - {value: "3.11", valid_from: "2026-02-15"}
+    - {value: "3.10", valid_from: "2026-02-20"}
+    - {value: "3.12.4", valid_from: "2026-03-02"}
+  refines:
+    - from: {value: "3.12.4", valid_from: "2026-03-02"}
+      to: {value: "3.12", valid_from: "2026-03-02"}
+  rejected_by:
+    - from: {value: "3.10", valid_from: "2026-03-10"}
+      to: {value: "3.12", valid_from: "2026-03-02"}
+  split_from:
+    - from: {value: "3.10", valid_from: "2026-02-20"}
+      to: {value: "3.10", valid_from: "2026-01-05"}
+  depends_on:
+    - from: {value: "foo", valid_from: "2026-01-20"}
+      to: {value: "3.10", valid_from: "2026-01-05"}

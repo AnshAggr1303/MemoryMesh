@@ -1,0 +1,58 @@
+# The seed episodes E1-E11 (spec 1.2). Listed in id order; replay sorts by occurred_at.
+# Each source_type is a key of the trust table in registry.yaml.
+episodes:
+  - id: E1
+    occurred_at: "2026-01-05"
+    source_name: payments-runbook
+    source_type: runbook
+    text: "payments-api runs Python 3.10 in prod."
+  - id: E2
+    occurred_at: "2026-01-20"
+    source_name: qa-note-0120
+    source_type: qa_note
+    text: "foo verified on payments-api prod; relies on Python 3.10."
+  - id: E3
+    occurred_at: "2026-03-02"
+    source_name: deploy-bot
+    source_type: deploy_log
+    text: "Upgraded payments-api prod to Python 3.12 today."
+  - id: E4
+    occurred_at: "2026-03-02"
+    source_name: ops-chat
+    source_type: ops_chat
+    text: "payments-api: prod is on 3.12 now."
+  - id: E5
+    occurred_at: "2026-03-05"
+    source_name: deploy-bot
+    source_type: deploy_log
+    text: "payments-api staging runs Python 3.13."
+  - id: E6
+    occurred_at: "2026-03-10"
+    source_name: priya (intern)
+    source_type: intern_slack
+    text: "pretty sure payments-api prod is still on Python 3.10."
+  - id: E7
+    occurred_at: "2026-03-12"
+    source_name: health-check
+    source_type: health_check
+    text: "payments-api prod reports Python 3.12.4."
+  - id: E8
+    occurred_at: "2026-04-02"
+    source_name: sam (email)
+    source_type: email
+    text: "Correction: payments-api prod ran Python 3.11 from 2026-02-15 to 2026-02-20 (canary)."
+  - id: E9
+    occurred_at: "2026-03-20"
+    source_name: grafana-alerts
+    source_type: monitoring
+    text: "payments-api prod runs Postgres 15."
+  - id: E10
+    occurred_at: "2026-03-20"
+    source_name: ops-chat
+    source_type: ops_chat
+    text: "payments-api prod is on Postgres 16."
+  - id: E11
+    occurred_at: "2026-03-22"
+    source_name: deploy-bot
+    source_type: deploy_log
+    text: "Upgraded payments-api prod to Postgres 16 on 2026-03-20."
