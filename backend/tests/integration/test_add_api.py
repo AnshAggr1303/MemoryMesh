@@ -116,3 +116,43 @@ def test_failing_extractor_ends_failed_with_error_message(clean_graph: None) -> 
 def test_unknown_episode_id_is_404(clean_graph: None) -> None:
     with TestClient(create_app(extractor=FailingExtractor())) as c:
         assert c.get("/memory/episodes/does-not-exist").status_code == 404
+
+
+@pytest.mark.integration
+@pytest.mark.case("API-ADD-503-NO-EXTRACTOR")
+def test_add_without_any_extractor_is_503_and_stores_nothing(
+    clean_graph: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("USE_FAKES", raising=False)
+    get_settings.cache_clear()
+    try:
+        with TestClient(create_app()) as c:
+            r = c.post("/memory/add", json=_body())
+            assert r.status_code == 503
+            assert "USE_FAKES" in r.json()["detail"], "the message must say how to fix it"
+    finally:
+        get_settings.cache_clear()
+
+
+class UnknownPredicateExtractor:
+    async def extract_claims(self, ep: Episode, known_entities: list[str]) -> list[Claim]:
+        return [claim("3.10", predicate="runs_cobol")]
+
+
+@pytest.mark.integration
+@pytest.mark.case("API-ADD-UNKNOWN-PREDICATE-FAILS")
+def test_claim_with_unknown_predicate_fails_the_episode_and_writes_no_fact(
+    clean_graph: None, run_db: Any
+) -> None:
+    with TestClient(create_app(extractor=UnknownPredicateExtractor())) as c:
+        r = c.post("/memory/add?wait=true", json=_body())
+    out = r.json()
+    assert out["status"] == "failed"
+    assert "unknown predicate" in out["error"]
+
+    async def count(driver: Any) -> int:
+        async with driver.session() as s:
+            res = await s.run("MATCH (f:Fact) RETURN count(f) AS n")
+            return int((await res.single())["n"])
+
+    assert run_db(count) == 0, "an invalid claim must not reach the graph"

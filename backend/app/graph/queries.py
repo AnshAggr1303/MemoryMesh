@@ -68,3 +68,65 @@ UNWIND range(1, size(fs) - 1) AS i
 WITH fs[i] AS later, fs[i - 1] AS earlier
 CREATE (later)-[:SUPERSEDES]->(earlier)
 """
+
+# --- stage B: lock and candidates (spec 1.5, 2C) --------------------------------------------
+
+# The MERGE + SET is the lock: writing the FactKey node takes Neo4j's exclusive lock until commit,
+# so two transactions on the same (entity, predicate) queue behind each other.
+LOCK_AND_CANDIDATES = """
+MERGE (k:FactKey {key: $key})
+SET k.touched = timestamp()
+WITH k
+MATCH (f:Fact {entity_id: $entity_id, predicate: $predicate})
+WHERE f.status <> 'stale'
+RETURN f {.*, embedding: null} AS fact
+ORDER BY f.valid_from
+"""
+
+# Which source_names back each fact: R5 needs it to tell an independent source from a repeat.
+FACT_SOURCES = """
+MATCH (f:Fact)-[:FROM_SOURCE]->(ep:Episode)
+WHERE f.id IN $ids
+RETURN f.id AS id, collect(DISTINCT ep.source_name) AS sources
+"""
+
+# --- entities -------------------------------------------------------------------------------
+
+FIND_ENTITY = """
+MATCH (e:Entity)
+WHERE e.name_norm = $norm OR $norm IN e.aliases
+RETURN e.id AS id
+LIMIT 1
+"""
+
+# MERGE on the unique name_norm, so a race creates one entity, not two.
+MERGE_ENTITY = """
+MERGE (e:Entity {name_norm: $norm})
+ON CREATE SET e.id = $id, e.name = $name, e.aliases = [], e.aliases_text = ''
+RETURN e.id AS id
+"""
+
+ENTITY_NAMES = "MATCH (e:Entity) RETURN e.name AS name ORDER BY e.name"
+
+# --- episodes -------------------------------------------------------------------------------
+
+# `created` is true only when this call's id won, so a duplicate content_hash returns the old one.
+MERGE_EPISODE = """
+MERGE (ep:Episode {content_hash: $content_hash})
+ON CREATE SET ep += $props
+RETURN ep {.*} AS ep, ep.id = $id AS created
+"""
+
+GET_EPISODE = "MATCH (ep:Episode {id: $id}) RETURN ep {.*} AS ep"
+
+SET_EPISODE_STATUS = """
+MATCH (ep:Episode {id: $id})
+SET ep.status = $status, ep.error = $error
+RETURN ep.id AS id
+"""
+
+EPISODE_DECISIONS = """
+MATCH (d:Decision)-[:FROM_EPISODE]->(:Episode {id: $id})
+RETURN d {.*} AS decision
+ORDER BY d.created_at, d.id
+"""

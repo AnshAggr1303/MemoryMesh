@@ -202,3 +202,12 @@ class ExplainResult(BaseModel):
     rivals: list[Fact]  # via CONFLICTS_WITH
     depends_on: list[Fact]
     dependents: list[Fact]
+
+
+class EpisodeResult(BaseModel):
+    """What GET /memory/episodes/{id} and POST /memory/add answer with."""
+
+    id: str
+    status: Literal["pending", "processing", "done", "failed"]
+    error: str | None = None
+    decisions: list[Decision] = []

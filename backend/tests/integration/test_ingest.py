@@ -41,3 +41,21 @@ def test_same_content_ingested_twice_returns_same_episode_and_creates_one_node(
     assert first.status == "pending", "a new episode starts pending"
     assert first.trust == pytest.approx(0.90, abs=0.005)
     assert n == 1, "idempotent ingest: exactly one Episode node"
+
+
+@pytest.mark.integration
+@pytest.mark.case("DB-INGEST-DIFFERENT-OCCURRED-AT")
+def test_same_text_on_another_day_is_a_new_episode(
+    clean_graph: None, run_db: Callable[..., Any]
+) -> None:
+    clock = FixedClock(utc(2026, 1, 6))
+
+    async def go(driver: Any) -> tuple[Any, bool, Any, bool]:
+        reg = load_registry()
+        a, ca = await ingest(driver, episode_in(occurred_at=utc(2026, 1, 5)), clock, reg)
+        b, cb = await ingest(driver, episode_in(occurred_at=utc(2026, 1, 20)), clock, reg)
+        return a, ca, b, cb
+
+    a, ca, b, cb = run_db(go)
+    assert ca is True and cb is True, "a different occurred_at is new content"
+    assert a.id != b.id and a.content_hash != b.content_hash
