@@ -84,3 +84,9 @@ def test_number_normalise_drops_trailing_zero():
 def test_bool_normalise_maps_yes_no_true_false():
     got = [normalise(v, "bool") for v in ("yes", "No", "TRUE", "false")]
     assert got == ["true", "false", "true", "false"]
+
+
+@pytest.mark.case("VAL-NUMBER-NONFINITE")
+@pytest.mark.parametrize("raw", ["nan", "inf", "-inf", "1e400"])
+def test_non_finite_numbers_do_not_crash_normalise(raw: str):
+    assert normalise(raw, "number") == raw, "kept as text, not turned into a number"

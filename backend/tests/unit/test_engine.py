@@ -356,3 +356,73 @@ def test_earlier_duplicate_in_same_window_does_not_move_valid_from():
     plan = run(clm, 0.90, episode("runbook", MAR10), [e], {"f1": R.same})
     assert plan.decision.type == DecisionType.DUPLICATE
     assert "valid_from" not in plan.update["f1"], "order unknown, so the start is not moved"
+
+
+@pytest.mark.case("ENG-R8-REFINE-KEEPS-CLOSED-INTERVAL")
+def test_refine_of_closed_fact_stays_closed_and_historical():
+    a = fact(0.90, last_confirmed_at=JAN5, valid_from=JAN5, valid_to=MAR2, id="a")
+    b = fact(0.995, last_confirmed_at=MAR2, valid_from=MAR2, id="b", value="Python 3.12")
+    clm = claim("Python 3.10.4", valid_from=utc(2026, 2, 1), time_basis=TimeBasis.stated)
+    plan = run(
+        clm, 0.90, episode("health_check", MAR10), [a, b], {"a": R.refines, "b": R.different}
+    )
+    assert (plan.decision.type, plan.decision.rule_id) == (DecisionType.REFINE, "R8")
+    n = plan.create[0]
+    assert n.valid_to == MAR2, "inherits E's end, so it cannot overlap the later fact"
+    assert n.status == FactStatus.historical
+
+
+@pytest.mark.case("ENG-R11-CLOSES-WHOLE-DISPUTED-PAIR")
+def test_supersede_closes_both_facts_of_a_disputed_pair():
+    pred = predicate("runs_postgres")
+    kw = dict(
+        last_confirmed_at=MAR20,
+        valid_from=MAR20,
+        status=FactStatus.disputed,
+        predicate=pred.name,
+    )
+    a, b = fact(0.85, id="a", **kw), fact(0.80, id="b", **kw)
+    apr20 = utc(2026, 4, 20)
+    plan = run(
+        claim("Postgres 17", predicate=pred.name, valid_from=apr20),
+        0.95,
+        episode("deploy_log", apr20),
+        [a, b],
+        {"a": R.different, "b": R.different},
+        pred,
+    )
+    assert (plan.decision.type, plan.decision.rule_id) == (DecisionType.SUPERSEDE, "R11")
+    closed = {"valid_to": apr20, "status": "historical"}
+    assert plan.update == {"a": closed, "b": closed}, "both open facts of the pair are closed"
+    n = plan.create[0].id
+    assert (n, "SUPERSEDES", "a") in plan.edges and (n, "SUPERSEDES", "b") in plan.edges
+    assert sorted(plan.propagate_from) == ["a", "b"]
+
+
+@pytest.mark.case("ENG-R11-BOUNDED-CLAIM-KEEPS-TAIL")
+def test_bounded_claim_on_open_fact_splits_and_keeps_open_tail():
+    a = fact(0.90, last_confirmed_at=JAN5, valid_from=JAN5, id="a")
+    clm = claim("Python 3.11", valid_from=FEB15, valid_to=FEB20, time_basis=TimeBasis.stated)
+    plan = run(clm, 0.80, episode("email", APR2), [a], {"a": R.different})
+    assert (plan.decision.type, plan.decision.rule_id) == (DecisionType.BACKFILL, "R12")
+    n, tail = plan.create
+    assert (n.valid_from, n.valid_to, n.status) == (FEB15, FEB20, FactStatus.historical)
+    assert (tail.valid_from, tail.valid_to, tail.status) == (FEB20, None, FactStatus.current)
+    assert plan.update == {"a": {"valid_to": FEB15, "status": "historical"}}
+    assert (tail.id, "SPLIT_FROM", "a") in plan.edges
+    assert plan.rebuild_chain is True and plan.propagate_from == []
+
+
+@pytest.mark.case("ENG-R6-GAP-FLOAT-BOUNDARY")
+def test_gap_of_exactly_point_three_rejects_despite_float_error():
+    e = fact(0.85, last_confirmed_at=MAR2, valid_from=MAR2)
+    assert 0.85 - 0.55 < 0.30, "premise: the float difference is just under 0.30"
+    plan = run(claim("Python 3.10"), 0.55, episode("intern_slack", MAR2), [e], {"f1": R.different})
+    assert plan.decision.type == DecisionType.REJECT and plan.decision.rule_id == "R6"
+
+
+@pytest.mark.case("ENG-MISSING-REL-DISPUTES")
+def test_missing_relation_disputes_instead_of_raising():
+    e = fact(0.90, last_confirmed_at=MAR2, valid_from=MAR2)
+    plan = run(claim("Python 3.10"), 0.90, episode("ops_chat", MAR10), [e], {})
+    assert (plan.decision.type, plan.decision.rule_id) == (DecisionType.DISPUTE, "R7")
