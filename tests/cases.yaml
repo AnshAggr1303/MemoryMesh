@@ -792,3 +792,39 @@ DB-INGEST-DIFFERENT-OCCURRED-AT:
   given: "the same text and source added with a different occurred_at"
   when: "ingest()"
   then: "a new episode (the hash includes occurred_at), so a real repeat on another day is not dropped"
+DB-R13-AFTER-DUPLICATE:
+  task: "2.3"
+  kind: integration
+  given: "Postgres 15 (monitoring 0.85) and 16 (ops_chat 0.90) disputed, a dependent on 15; then deploy_log corroborates 16 at Mar 22"
+  when: "the episode is processed by the worker"
+  then: "decisions [DUPLICATE R3, RESOLVE R13] in that order; 16 current at 0.995, 15 rejected, no REJECTED_BY edge, 15's dependent penalised, every Decision has one FROM_EPISODE"
+DB-DEPENDS-ON-LINKED:
+  task: "2.3"
+  kind: integration
+  given: "a claim with depends_on payments-api / runs_python / 3.10 and a current 3.10 fact"
+  when: "link_dependencies runs"
+  then: "(dependent)-[:DEPENDS_ON]->(3.10); entity matched by normalised name; other values and rejected facts are never targets"
+DB-DEPENDS-ON-UNRESOLVED-SKIPPED:
+  task: "2.3"
+  kind: edge
+  given: "a depends_on ref with an unknown entity, an unmatched value, or pointing at the fact itself"
+  when: "link_dependencies runs"
+  then: "no edge, no error, nothing created"
+API-RESOLVE-404:
+  task: "2.3"
+  kind: api
+  given: "an unknown winner_fact_id"
+  when: "POST /memory/resolve"
+  then: "404"
+API-RESOLVE-409-NOT-DISPUTED:
+  task: "2.3"
+  kind: edge
+  given: "a winner fact that is not disputed"
+  when: "POST /memory/resolve"
+  then: "409, the fact is unchanged and no HUMAN decision is written"
+API-RESOLVE-422-EMPTY-REASON:
+  task: "2.3"
+  kind: edge
+  given: "an empty reason"
+  when: "POST /memory/resolve"
+  then: "422: a human override must say why"
