@@ -8,7 +8,7 @@ from google import genai
 from google.genai import errors, types
 
 from app.config import THRESHOLDS
-from app.llm.client import LLMError, LLMResponseError, TransientLLMError
+from app.llm.client import LLMError, LLMResponseError, TransientLLMError, redact
 
 T = TypeVar("T")
 _RATE_LIMITED = 429
@@ -23,6 +23,7 @@ class GeminiTransport:
         sdk_client: Any = None,
         timeout: float = THRESHOLDS.LLM_TIMEOUT_S,
     ) -> None:
+        self._api_key = api_key
         self._client = sdk_client or genai.Client(api_key=api_key)
         self._timeout = timeout
 
@@ -51,6 +52,9 @@ class GeminiTransport:
             raise LLMResponseError("Gemini returned no embedding")
         return [float(x) for x in response.embeddings[0].values]
 
+    def _msg(self, text: str) -> str:
+        return redact(text, self._api_key)
+
     async def _call(self, request: Awaitable[T]) -> T:
         """Run one SDK call, sorting its failures into retryable and not."""
         try:
@@ -58,7 +62,7 @@ class GeminiTransport:
         except errors.APIError as exc:
             code = int(getattr(exc, "code", 0) or 0)
             if code == _RATE_LIMITED or code >= _SERVER_ERROR:
-                raise TransientLLMError(f"Gemini API error {code}: {exc}") from exc
-            raise LLMError(f"Gemini API error {code}: {exc}") from exc
+                raise TransientLLMError(self._msg(f"Gemini API error {code}: {exc}")) from None
+            raise LLMError(self._msg(f"Gemini API error {code}: {exc}")) from None
         except TimeoutError as exc:  # also asyncio.TimeoutError
             raise TransientLLMError(f"Gemini request timed out after {self._timeout}s") from exc

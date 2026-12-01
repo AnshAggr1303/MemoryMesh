@@ -50,7 +50,7 @@ def validate_claims(
 ) -> list[Claim]:
     """Spec 2E 'Python post-validation', in order. No I/O."""
     claims: list[Claim] = []
-    seen: set[tuple[str, str, str, str]] = set()
+    seen: dict[tuple[str, str, str, str], int] = {}  # dedupe key -> index in `claims`
     for item in raw:
         if not isinstance(item, dict):
             _drop("not an object", item)
@@ -61,7 +61,8 @@ def validate_claims(
             _drop("predicate is not in the registry", item)
             continue
         evidence = item.get("evidence")
-        if not isinstance(evidence, str) or evidence not in ep.text:
+        # An empty string is a substring of any text, so blank evidence must be refused first.
+        if not isinstance(evidence, str) or not evidence.strip() or evidence not in ep.text:
             _drop("evidence is not an exact span of the message", item)
             continue
         try:
@@ -72,10 +73,15 @@ def validate_claims(
             subject, obj, context = item["subject"], item["object"], item["context"]
             confidence = float(item["extraction_confidence"])
             depends_on = [DependencyRef(**d) for d in item.get("depends_on") or []]
-            if not (isinstance(subject, str) and subject.strip() and isinstance(obj, str)):
-                raise ValueError("subject and object must be text")
+            if not (isinstance(subject, str) and subject.strip()):
+                raise ValueError("subject must be text")
+            if not (isinstance(obj, str) and obj.strip()):
+                raise ValueError("object must be text")
         except (KeyError, ValueError, TypeError, ValidationError) as exc:
             _drop(f"unparseable ({type(exc).__name__}: {exc})", item)
+            continue
+        if context not in registry.contexts:  # context decides what conflicts: never made up
+            _drop(f"context {context!r} is not in the registry", item)
             continue
 
         # 2. A relative time Python can resolve beats the model's date.
@@ -86,6 +92,10 @@ def validate_claims(
             at = as_utc(ep.occurred_at)
             valid_from = at.replace(hour=0, minute=0, second=0, microsecond=0)
             time_basis, precision = TimeBasis.implicit, Precision.day
+        # An empty or inverted interval is never guessed into shape (valid_to is exclusive).
+        if valid_to is not None and valid_to <= valid_from:
+            _drop("valid_to is not after valid_from", item)
+            continue
         # 4. Clamp the self-reported confidence.
         confidence = min(max(confidence, cfg.EXTRACT_CONF_MIN), cfg.EXTRACT_CONF_MAX)
         # 5. Dedupe within the episode, on normalised subject and value.
@@ -96,8 +106,14 @@ def validate_claims(
             str(context),
         )
         if key in seen:
+            # Same claim again: keep the first, but not at the cost of a dependency only the
+            # second copy named (the model's ordering must not decide that).
+            first = claims[seen[key]]
+            for dep in depends_on:
+                if dep not in first.depends_on:
+                    first.depends_on.append(dep)
             continue
-        seen.add(key)
+        seen[key] = len(claims)
         try:
             claims.append(
                 Claim(
