@@ -20,7 +20,7 @@ from app.write.dependencies import link_dependencies
 from app.write.disputes import settle_touched
 from app.write.engine import decide
 from app.write.propagate import propagate
-from app.write.resolve import resolve_entity
+from app.write.resolve import Embedder, resolve_entity
 from app.write.values import Judge, relation
 
 
@@ -41,6 +41,7 @@ class Worker:
         extractor: Extractor | None,
         judge: Judge | None,
         *,
+        embed: Embedder | None = None,
         workers: int = 1,
         cfg: Thresholds = THRESHOLDS,
     ) -> None:
@@ -48,6 +49,7 @@ class Worker:
         self._registry = registry
         self.extractor = extractor
         self._judge: Judge = judge or _no_judge
+        self._embed = embed
         self._n = workers
         self._cfg = cfg
         self._queue: asyncio.Queue[str] = asyncio.Queue()  # FIFO by arrival
@@ -116,7 +118,8 @@ class Worker:
         if pred is None:  # claim validation is task 3.2; until then an unknown predicate fails
             raise ValueError(f"unknown predicate {claim.predicate!r}")
         async with self._driver.session() as session:
-            entity_id = await session.execute_write(resolve_entity, claim.subject)
+            resolved = await session.execute_write(resolve_entity, claim.subject, self._embed)
+            entity_id = resolved.entity_id
 
             async def work(tx: AsyncManagedTransaction) -> None:
                 await self._decide_and_apply(tx, ep, claim, pred, entity_id)

@@ -99,11 +99,27 @@ RETURN e.id AS id
 LIMIT 1
 """
 
-# MERGE on the unique name_norm, so a race creates one entity, not two.
+# MERGE on the unique name_norm, so a race creates one entity, not two. `embedding` is null when
+# no embedder is configured, and Neo4j then stores nothing.
 MERGE_ENTITY = """
 MERGE (e:Entity {name_norm: $norm})
-ON CREATE SET e.id = $id, e.name = $name, e.aliases = [], e.aliases_text = ''
+ON CREATE SET e.id = $id, e.name = $name, e.aliases = [], e.aliases_text = '',
+              e.embedding = $embedding
 RETURN e.id AS id
+"""
+
+# Candidate entities by name embedding. The index's own score is approximate (about 3e-4 off),
+# so resolve.py recomputes the exact cosine from the stored vector.
+NEAREST_ENTITIES = """
+CALL db.index.vector.queryNodes('entity_vec', $k, $embedding)
+YIELD node
+RETURN node.id AS id, node.embedding AS embedding
+"""
+
+ADD_ALIAS = """
+MATCH (e:Entity {id: $id})
+WITH e, CASE WHEN $alias IN e.aliases THEN e.aliases ELSE e.aliases + $alias END AS aliases
+SET e.aliases = aliases, e.aliases_text = reduce(t = '', a IN aliases | t + a + ' ')
 """
 
 ENTITY_NAMES = "MATCH (e:Entity) RETURN e.name AS name ORDER BY e.name"
