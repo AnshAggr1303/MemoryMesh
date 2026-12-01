@@ -35,6 +35,7 @@ class Thresholds:
     EXTRACT_CONF_MIN: float = 0.50  # clamp on the extractor's self-reported confidence
     EXTRACT_CONF_MAX: float = 1.00
     ADD_WAIT_TIMEOUT_S: float = 30.0  # how long POST /memory/add?wait=true blocks
+    WAIT_POLL_S: float = 0.05  # how often wait_done re-reads an episode's status
 
 
 THRESHOLDS = Thresholds()

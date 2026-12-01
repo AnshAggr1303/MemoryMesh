@@ -20,8 +20,6 @@ from app.write.engine import decide
 from app.write.resolve import resolve_entity
 from app.write.values import Judge, relation
 
-_POLL_S = 0.05
-
 
 class Extractor(Protocol):
     async def extract_claims(self, ep: Episode, known_entities: list[str]) -> list[Claim]: ...
@@ -80,7 +78,7 @@ class Worker:
                 return ep is not None
             if loop.time() >= end:
                 return False
-            await asyncio.sleep(_POLL_S)
+            await asyncio.sleep(self._cfg.WAIT_POLL_S)
 
     async def _consume(self) -> None:
         while True:
@@ -88,9 +86,12 @@ class Worker:
             try:
                 await self._process(episode_id)
             except Exception as exc:  # never let one bad episode kill the consumer
-                await episodes.set_status(
-                    self._driver, episode_id, "failed", f"{type(exc).__name__}: {exc}"
-                )
+                # Even if recording the failure fails (database down), keep consuming: a dead
+                # consumer would make drain() wait forever on items nobody takes.
+                with contextlib.suppress(Exception):
+                    await episodes.set_status(
+                        self._driver, episode_id, "failed", f"{type(exc).__name__}: {exc}"
+                    )
             finally:
                 self._queue.task_done()
 
