@@ -34,14 +34,16 @@ def test_prompt_has_exactly_one_worked_dependency_example_in_the_dependencies_se
     assert EXAMPLE_TEXT in section, "the sentence is quoted verbatim"
     for piece in ("billing-worker", "verified_compatible", "bar-lib", "staging", "runs_postgres"):
         assert piece in section, f"the example must show {piece}"
-    assert "15" in section
+    assert "(entity billing-worker, predicate runs_postgres, value 15)" in section, (
+        "the depends_on is spelled out with entity, predicate and value"
+    )
 
 
 @pytest.mark.case("EXT-DEPENDENCY-CLAUSE-NOT-PRIMARY")
 def test_example_says_the_dependency_is_not_a_claim_of_its_own() -> None:
     section = dependencies_section().lower()
-    assert "not" in section and "billing-worker runs_postgres" in section, (
-        "must say not to return 'billing-worker runs_postgres 15' as a claim"
+    assert "do not also return a claim that billing-worker runs_postgres" in section, (
+        "must say not to return 'billing-worker runs_postgres 15' as a claim of its own"
     )
 
 
