@@ -46,7 +46,7 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "factories"]
+known-first-party = ["app", "factories", "fakes", "seed_files"]
 
 [tool.mypy]
 python_version = "3.12"

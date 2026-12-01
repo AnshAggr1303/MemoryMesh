@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from app.models import Predicate
+from app.models import Claim, Episode, Predicate
 
 
 class FakeJudge:
@@ -24,3 +24,16 @@ class FakeJudge:
         if self.exc is not None:
             raise self.exc
         return self.verdict
+
+
+class FakeExtractor:
+    """Replays the hand-checked claims of seed/seed_claims.yaml; no LLM."""
+
+    def __init__(self) -> None:
+        from seed_files import load_claims  # local: keeps fakes importable without the seed
+
+        self._claims = load_claims()
+
+    async def extract_claims(self, ep: Episode, known_entities: list[str]) -> list[Claim]:
+        # An unknown episode is a test bug, so fail loudly. Copies keep tests independent.
+        return [c.model_copy(deep=True) for c in self._claims[ep.id]]

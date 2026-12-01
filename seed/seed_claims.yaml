@@ -1,0 +1,117 @@
+# Hand-checked claims per episode: what the extractor should return (FakeExtractor input).
+# extraction_confidence is 1.0 on purpose, so a new fact's confidence equals its source trust
+# and the trust gap alone exercises R6 (spec 2E, last paragraph).
+claims:
+  E1:
+    - subject: payments-api
+      predicate: runs_python
+      object: "3.10"
+      context: prod
+      valid_from: "2026-01-05"
+      time_basis: implicit
+      precision: day
+      extraction_confidence: 1.0
+      evidence: "runs Python 3.10 in prod"
+  E2:
+    - subject: payments-api
+      predicate: verified_compatible
+      object: foo
+      context: prod
+      valid_from: "2026-01-20"
+      time_basis: implicit
+      precision: day
+      extraction_confidence: 1.0
+      depends_on:
+        - {entity: payments-api, predicate: runs_python, value: "3.10"}
+      evidence: "foo verified on payments-api prod"
+  E3:
+    - subject: payments-api
+      predicate: runs_python
+      object: "3.12"
+      context: prod
+      valid_from: "2026-03-02"
+      time_basis: relative
+      precision: day
+      extraction_confidence: 1.0
+      evidence: "Upgraded payments-api prod to Python 3.12 today"
+  E4:
+    - subject: payments-api
+      predicate: runs_python
+      object: "3.12"
+      context: prod
+      valid_from: "2026-03-02"
+      time_basis: implicit
+      precision: day
+      extraction_confidence: 1.0
+      evidence: "prod is on 3.12 now"
+  E5:
+    - subject: payments-api
+      predicate: runs_python
+      object: "3.13"
+      context: staging
+      valid_from: "2026-03-05"
+      time_basis: implicit
+      precision: day
+      extraction_confidence: 1.0
+      evidence: "staging runs Python 3.13"
+  E6:
+    - subject: payments-api
+      predicate: runs_python
+      object: "3.10"
+      context: prod
+      valid_from: "2026-03-10"
+      time_basis: implicit
+      precision: day
+      extraction_confidence: 1.0
+      evidence: "prod is still on Python 3.10"
+  E7:
+    - subject: payments-api
+      predicate: runs_python
+      object: "3.12.4"
+      context: prod
+      valid_from: "2026-03-12"
+      time_basis: implicit
+      precision: day
+      extraction_confidence: 1.0
+      evidence: "prod reports Python 3.12.4"
+  E8:
+    - subject: payments-api
+      predicate: runs_python
+      object: "3.11"
+      context: prod
+      valid_from: "2026-02-15"
+      valid_to: "2026-02-20"
+      time_basis: stated
+      precision: day
+      extraction_confidence: 1.0
+      evidence: "prod ran Python 3.11 from 2026-02-15 to 2026-02-20"
+  E9:
+    - subject: payments-api
+      predicate: runs_postgres
+      object: "15"
+      context: prod
+      valid_from: "2026-03-20"
+      time_basis: implicit
+      precision: day
+      extraction_confidence: 1.0
+      evidence: "prod runs Postgres 15"
+  E10:
+    - subject: payments-api
+      predicate: runs_postgres
+      object: "16"
+      context: prod
+      valid_from: "2026-03-20"
+      time_basis: implicit
+      precision: day
+      extraction_confidence: 1.0
+      evidence: "prod is on Postgres 16"
+  E11:
+    - subject: payments-api
+      predicate: runs_postgres
+      object: "16"
+      context: prod
+      valid_from: "2026-03-20"
+      time_basis: stated
+      precision: day
+      extraction_confidence: 1.0
+      evidence: "Upgraded payments-api prod to Postgres 16 on 2026-03-20"
