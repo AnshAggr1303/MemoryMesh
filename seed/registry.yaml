@@ -1,0 +1,39 @@
+# Predicates, contexts and the source trust table (spec 2E, 1.2).
+predicates:
+  - name: runs_python
+    description: Python version the service runs
+    cardinality: single
+    value_type: version
+    half_life_days: 90
+  - name: runs_postgres
+    description: Postgres version the service uses
+    cardinality: single
+    value_type: version
+    half_life_days: 90
+  - name: owner_team
+    description: Team that owns the service
+    cardinality: single
+    value_type: string
+    half_life_days: 180
+  - name: verified_compatible
+    description: A library verified to work with the service
+    cardinality: multi
+    value_type: string
+    half_life_days: null
+  - name: deployed_region
+    description: Cloud region the service runs in
+    cardinality: single
+    value_type: string
+    half_life_days: null
+
+contexts: [global, prod, staging, dev]
+
+trust:
+  deploy_log: 0.95
+  runbook: 0.90
+  ops_chat: 0.90
+  health_check: 0.90
+  monitoring: 0.85
+  qa_note: 0.80
+  email: 0.80
+  intern_slack: 0.50

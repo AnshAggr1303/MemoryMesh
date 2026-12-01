@@ -636,3 +636,45 @@ DB-SCHEMA-FILE-IDEMPOTENT-STATEMENTS:
   given: "graph/schema.cypher"
   when: "it is split into statements"
   then: "15 statements, each with IF NOT EXISTS, so applying on every start is safe"
+TIME-COMPARABLE-ADJACENT-WINDOWS:
+  task: "1.2"
+  kind: edge
+  given: "2026-03-31 (day) and 2026-04-01 (month)"
+  when: "comparable()"
+  then: "True: windows are half-open, so touching is not overlapping"
+TIME-RELATIVE-LAST-MONTH-JANUARY:
+  task: "1.2"
+  kind: edge
+  given: "'last month', anchor 2026-01-15"
+  when: "resolve_relative()"
+  then: "2025-12-01, precision month (year rollover)"
+CONF-DECAY-NEVER-INCREASES:
+  task: "1.2"
+  kind: edge
+  given: "open fact, at earlier than last_confirmed_at"
+  when: "effective()"
+  then: "the stored confidence, never above it"
+TIME-STATED-BEATS-RELATIVE:
+  task: "1.2"
+  kind: rule
+  given: "'last month, on 2026-03-20'"
+  when: "finalize_time()"
+  then: "2026-03-20, basis stated, precision day"
+REG-LOADS-SEED-REGISTRY:
+  task: "1.2"
+  kind: rule
+  given: "seed/registry.yaml"
+  when: "load_registry()"
+  then: "5 predicates with the spec 2E cardinality and half-lives, 4 contexts, trust table with intern_slack 0.50"
+TIME-STATED-IGNORES-NON-YEAR-NUMBERS:
+  task: "1.2"
+  kind: edge
+  given: "text with a port or build number like 5432 or 0000 and a relative word"
+  when: "finalize_time()"
+  then: "no stated year is taken (only 1900-2099 count); falls through to relative or implicit, never raises"
+TIME-RELATIVE-NUMBER-WORDS:
+  task: "1.2"
+  kind: edge
+  given: "'two months ago', anchor 2026-04-02; and 'Saturday' / 'last weekend'"
+  when: "resolve_relative()"
+  then: "2026-02-01 month; the word fragments do not match today or last week"
