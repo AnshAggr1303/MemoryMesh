@@ -4,6 +4,8 @@ Changing any text here changes the cache key of every recorded answer in seed/ll
 so re-record (scripts/compare_extraction.py) after editing.
 """
 
+import hashlib
+import json
 from typing import Any
 
 from app.models import Episode
@@ -105,3 +107,12 @@ def extract_schema(registry: Registry) -> dict[str, Any]:
         "properties": {"claims": {"type": "array", "items": claim}},
         "required": ["claims"],
     }
+
+
+def prompt_fingerprint(registry: Registry) -> str:
+    """Short id of everything that decides the model's request: it changes whenever the system
+    prompt, the user template or the registry-driven schema does (and so does every cache key)."""
+    material = (
+        EXTRACT_SYSTEM + _USER_TEMPLATE + json.dumps(extract_schema(registry), sort_keys=True)
+    )
+    return hashlib.sha256(material.encode()).hexdigest()[:8]

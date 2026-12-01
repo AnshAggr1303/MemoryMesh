@@ -338,3 +338,49 @@ def test_a_negative_sample_count_is_refused_with_exit_2_naming_the_minimum(n: st
     assert p.returncode == 2
     assert "at least 1" in p.stderr
     assert "Traceback" not in p.stderr
+
+
+# ---- EXT-SAMPLING-PACING / EXT-SAMPLING-ERROR-WARNING
+
+
+@pytest.mark.case("EXT-SAMPLING-PACING")
+async def test_delay_is_waited_between_requests_but_not_before_the_first_or_after_the_last(
+    tmp_path: Path,
+) -> None:
+    eps = episodes(2)
+    h = Harness({e.id: ["ok"] * 2 for e in eps})
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    await run_sampling(eps, EXPECTED, REG, h.make, 2, tmp_path, KNOWN, delay_s=4.5, sleep=sleep)
+    assert waits == [4.5, 4.5, 4.5], "4 requests => 3 gaps, across episode boundaries too"
+
+
+@pytest.mark.case("EXT-SAMPLING-PACING")
+async def test_no_delay_means_no_waiting(tmp_path: Path) -> None:
+    eps = episodes(2)
+    h = Harness({e.id: ["ok"] * 2 for e in eps})
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    await run_sampling(eps, EXPECTED, REG, h.make, 2, tmp_path, KNOWN, sleep=sleep)
+    assert waits == []
+
+
+@pytest.mark.case("EXT-SAMPLING-ERROR-WARNING")
+def test_report_warns_when_samples_failed_from_errors_and_not_otherwise() -> None:
+    warned = report()  # E3 has two LLM-error samples
+    note = next(ln for ln in warned.splitlines() if "understate" in ln)
+    assert "2" in note and "--delay" in note, "says how many samples errored and what to do"
+    clean = render_report(
+        [sampling("E1", "t", [OK, miss("missing: A-claim")])],
+        model="m",
+        samples=2,
+        generated_on=date(2026, 12, 2),
+        prompt_id="00000000",
+    )
+    assert "understate" not in clean, "wrong answers are not errors: no warning"

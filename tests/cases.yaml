@@ -1044,3 +1044,15 @@ EXT-SAMPLING-CLI-GUARDS:
   given: "scripts/compare_extraction.py --samples with --offline, or with fewer than 1 sample"
   when: "the script starts"
   then: "it refuses before any request (exit 2): fresh samples need the network, and N must be at least 1"
+EXT-SAMPLING-PACING:
+  task: "3.2"
+  kind: edge
+  given: "a sampling run with a delay (the first --samples 3 run hit 429 rate limits: 33 back-to-back requests, with a retry backoff far shorter than the limit's window)"
+  when: "samples are drawn"
+  then: "the run waits the delay between consecutive requests (never before the first, never after the last) and not at all with delay 0"
+EXT-SAMPLING-ERROR-WARNING:
+  task: "3.2"
+  kind: rule
+  given: "a report in which some samples failed with an LLM error (rate limit, outage) rather than a wrong answer"
+  when: "the report is rendered"
+  then: "it says so plainly and that the pass rates understate the model, and suggests a larger --delay; a report with no errors carries no such warning"
