@@ -1092,6 +1092,96 @@ GEN-QUESTIONS-AVOID-BOUNDARIES:
   given: "generated as-of questions"
   when: "checked"
   then: "no as_of within 1 day of a change point"
+GEN-SEEDS-DIFFER:
+  task: "4.4"
+  kind: rule
+  given: "seeds 1337 and 7"
+  when: "generate"
+  then: "different episodes, so the seed really drives the world"
+GEN-EPISODES-INDEPENDENT-OF-QUESTIONS:
+  task: "4.4"
+  kind: rule
+  given: "seed 1337 with 40 questions and with 12 questions"
+  when: "generate"
+  then: "episodes, claims, labels and truth are byte-identical; only questions.yaml differs"
+GEN-EVIDENCE-IS-IN-TEXT:
+  task: "4.4"
+  kind: rule
+  given: "a generated world"
+  when: "claims are checked against episodes"
+  then: "every claim's evidence is an exact substring of its episode text; relative time only on the same day"
+GEN-SOURCE-TYPES-IN-REGISTRY:
+  task: "4.4"
+  kind: rule
+  given: "a generated world"
+  when: "source types are read"
+  then: "every source_type is a key of the registry trust table"
+GEN-PLANT-RATES:
+  task: "4.4"
+  kind: rule
+  given: "the default 20 services x 180 days"
+  when: "planted episodes are counted"
+  then: "each kind is within 3 binomial standard deviations of its spec fraction of changes"
+GEN-LABEL-RULES:
+  task: "4.4"
+  kind: rule
+  given: "each planted kind"
+  when: "labelled"
+  then: "base NEW R0 or SUPERSEDE R11, corroboration DUPLICATE R3, stale REJECT R6, late BACKFILL R12, same-day DISPUTE R10 then DUPLICATE+RESOLVE R3+R13, refinement REFINE R8, staging COEXIST R1"
+GEN-STALE-PLANT-TRUST-GAP:
+  task: "4.4"
+  kind: rule
+  given: "every stale_low_trust plant"
+  when: "the trust of the existing fact's source and of the plant's source are read from the registry"
+  then: "the gap is at least REJECT_GAP from app.config, so REJECT is certain"
+GEN-TRUTH-READABLE-BY-SCORER:
+  task: "4.4"
+  kind: unit
+  given: "a generated truth.yaml"
+  when: "scoring.load_truth(path) reads it"
+  then: "same keys, values and intervals, with UTC datetimes; load_truth() without a path is unchanged"
+GEN-QUESTIONS-FORMAT:
+  task: "4.4"
+  kind: rule
+  given: "a generated questions.yaml"
+  when: "checked"
+  then: "same keys as seed_questions.yaml, valid categories, expected values equal the truth at the asked time"
+GEN-NAMES-NO-ENVIRONMENT-WORDS:
+  task: "4.4"
+  kind: edge
+  given: "generated service names"
+  when: "checked"
+  then: "none contains prod, dev, staging or similar, so the context parser is never confused"
+GEN-CLI-WRITES-FILES:
+  task: "4.4"
+  kind: unit
+  given: "main(['--seed','1337','--services','3','--days','40','--questions','8','--out',dir])"
+  when: "run"
+  then: "the five yaml files are written to dir, with at most 8 questions"
+GEN-LABEL-REVIVAL:
+  task: "4.4"
+  kind: edge
+  given: "a planted stale claim was rejected, and a later real change on the same key goes back to that value from another source (rule R5)"
+  when: "labels are read"
+  then: "that change is labelled REVIVE/R5, not SUPERSEDE/R11; no other base change is"
+GEN-SAME-DAY-STAYS-DISPUTED:
+  task: "4.4"
+  kind: edge
+  given: "a planted same-day contradiction"
+  when: "labels and sources are read"
+  then: "the two claims are within RESOLVE_GAP of each other (R13 must not settle them at once), and the later corroboration lifts the winner at least RESOLVE_GAP above the loser"
+GEN-HARNESS-RUNS:
+  task: "4.4"
+  kind: integration
+  given: "a tiny generated world and a counting fake transport"
+  when: "harness --set generated runs, twice on one cache"
+  then: "results_generated.md has the Planted decisions section and the category totals; the second run makes 0 transport calls"
+GEN-REPLAY-EXTRACTOR:
+  task: "4.4"
+  kind: unit
+  given: "SeedReplayExtractor with explicit generated claims and timeline"
+  when: "extracting a generated episode"
+  then: "it replays the generated claims; with no arguments it still replays the seed"
 DB-SCHEMA-FILE-IDEMPOTENT-STATEMENTS:
   task: "1.1"
   kind: unit

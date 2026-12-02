@@ -25,12 +25,12 @@ def _dt(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value).replace(tzinfo=UTC)
 
 
-def load_timeline() -> list[Episode]:
-    """The 11 seed episodes in replay order: by occurred_at, ties keep file order."""
+def load_timeline_file(path: Path) -> list[Episode]:
+    """Episodes of one timeline file in replay order: by occurred_at, ties keep file order."""
     reg = load_registry()
     episodes = []
-    for e in _read("seed_timeline.yaml")["episodes"]:
-        at = _dt(e["occurred_at"])
+    for e in yaml.safe_load(path.read_text())["episodes"]:
+        at = _dt(str(e["occurred_at"]))
         assert at is not None
         episodes.append(
             Episode(
@@ -47,20 +47,32 @@ def load_timeline() -> list[Episode]:
     return sorted(episodes, key=lambda ep: ep.occurred_at)  # sorted() is stable
 
 
-def load_claims() -> dict[str, list[Claim]]:
+def load_timeline() -> list[Episode]:
+    """The 11 seed episodes in replay order."""
+    return load_timeline_file(SEED_DIR / "seed_timeline.yaml")
+
+
+def load_claims_file(path: Path) -> dict[str, list[Claim]]:
     out: dict[str, list[Claim]] = {}
-    for ep_id, claims in _read("seed_claims.yaml")["claims"].items():
+    for ep_id, claims in yaml.safe_load(path.read_text())["claims"].items():
         out[ep_id] = [
             Claim(
                 **{
                     **c,
-                    "valid_from": _dt(c.get("valid_from")),
-                    "valid_to": _dt(c.get("valid_to")),
+                    "object": str(c["object"]),
+                    "valid_from": _dt(
+                        None if c.get("valid_from") is None else str(c["valid_from"])
+                    ),
+                    "valid_to": _dt(None if c.get("valid_to") is None else str(c["valid_to"])),
                 }
             )
             for c in claims
         ]
     return out
+
+
+def load_claims() -> dict[str, list[Claim]]:
+    return load_claims_file(SEED_DIR / "seed_claims.yaml")
 
 
 def _ref(r: dict[str, Any]) -> dict[str, Any]:

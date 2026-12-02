@@ -2,9 +2,11 @@
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
-import config  # noqa: F401  (puts backend on sys.path)
+import config as _config  # noqa: F401  (puts backend on sys.path)
+import yaml
 from config import EVAL_NOW
 
 from app.registry import load_registry
@@ -55,20 +57,38 @@ class EvalResult:
     config: Any
     ingest: str
     results: list[QuestionResult]
+    planted: dict[str, Any] | None = None  # generated worlds: planted decisions vs the actual ones
+    reproduce: str | None = None
 
 
-def load_truth() -> Truth:
-    """Every value that was ever true per (entity, predicate, context); rejected ones never were."""
+def load_truth(path: Path | None = None) -> Truth:
+    """Every value that was ever true per (entity, predicate, context); rejected ones never were.
+
+    No path: the seed (final_facts of seed/expected.yaml). A path: a generated truth.yaml.
+    """
     truth: Truth = {}
     reg = load_registry()
-    for f in load_expected()["final_facts"]:
-        if f["status"] == "rejected":
-            continue
-        entity, predicate = f["key"].split("/")
+    if path is None:
+        for f in load_expected()["final_facts"]:
+            if f["status"] == "rejected":
+                continue
+            entity, predicate = f["key"].split("/")
+            vtype = reg.predicates[predicate].value_type
+            truth.setdefault((entity, predicate, f["context"]), []).append(
+                (normalise(str(f["value"]), vtype), f["valid_from"], f["valid_to"])
+            )
+        return truth
+    for key, rows in yaml.safe_load(path.read_text()).items():
+        entity, predicate, context = key.split("/")
         vtype = reg.predicates[predicate].value_type
-        truth.setdefault((entity, predicate, f["context"]), []).append(
-            (normalise(str(f["value"]), vtype), f["valid_from"], f["valid_to"])
-        )
+        truth[(entity, predicate, context)] = [
+            (
+                normalise(str(r["value"]), vtype),
+                _day(str(r["valid_from"])),
+                None if r["valid_to"] is None else _day(str(r["valid_to"])),
+            )
+            for r in rows
+        ]
     return truth
 
 

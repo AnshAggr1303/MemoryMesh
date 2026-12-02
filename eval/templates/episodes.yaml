@@ -1,0 +1,40 @@
+# Text templates for generated episodes (task 4.4). One file for episodes, a separate one
+# (questions.yaml) for questions, so the two RNG streams never share a template choice.
+# Placeholders: {service} {tech} {value} {context} {date} {ticket}. `evidence` is a prefix of
+# `text` without the time words, so it is always an exact substring of the rendered text.
+tech:
+  runs_python: Python
+  runs_postgres: Postgres
+
+# source_type -> {source_name pattern}. {service} is filled in; shared names make "independent"
+# sources checkable (corroboration needs a different source_name).
+sources:
+  deploy_log: "deploy-bot"
+  runbook: "{service}-runbook"
+  ops_chat: "ops-chat"
+  health_check: "health-check"
+  qa_note: "qa-notes"
+  intern_slack: "intern-slack"
+  monitoring: "monitoring"
+
+# time mode -> variants. `stated` spells the date, `relative` says "today", `implicit` says nothing.
+change:
+  stated:
+    - text: "{service} runs {tech} {value} in {context} since {date}. (ticket {ticket})"
+      evidence: "{service} runs {tech} {value} in {context}"
+    - text: "Deployed {tech} {value} to {service} {context} on {date}. (ticket {ticket})"
+      evidence: "Deployed {tech} {value} to {service} {context}"
+  relative:
+    - text: "Upgraded {service} {context} to {tech} {value} today. (ticket {ticket})"
+      evidence: "Upgraded {service} {context} to {tech} {value}"
+    - text: "Today {service} {context} moved to {tech} {value}. (ticket {ticket})"
+      evidence: "{service} {context} moved to {tech} {value}"
+  implicit:
+    - text: "{service} runs {tech} {value} in {context}. (ticket {ticket})"
+      evidence: "{service} runs {tech} {value} in {context}"
+    - text: "Health: {service} {context} reports {tech} {value}. (ticket {ticket})"
+      evidence: "{service} {context} reports {tech} {value}"
+
+late:
+  - text: "Canary note: {service} {context} briefly ran {tech} {value} from {date} to {date_to}. (ticket {ticket})"
+    evidence: "{service} {context} briefly ran {tech} {value}"

@@ -13,6 +13,7 @@ import argparse
 import asyncio
 import shutil
 import sys
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ from scoring import EvalResult, QuestionResult, SystemRun, load_truth, score
 from app.llm.client import LLMClient, LLMError
 
 DEFAULT_OUT = ROOT / "eval" / "results.md"
+GENERATED_OUT = ROOT / "eval" / "results_generated.md"
 DEFAULT_CACHE = ROOT / "eval" / "llm_cache.jsonl"
 SEED_CACHE = ROOT / "seed" / "llm_cache.jsonl"
 QUESTIONS = {"seed": ROOT / "eval" / "questions" / "seed_questions.yaml"}
@@ -85,8 +87,9 @@ def run_eval(
     systems: dict[str, Any],
     tracker: TrackingClient,
     ingest: str = "seed",
+    truth: Any = None,
 ) -> EvalResult:
-    truth = load_truth()
+    truth = load_truth() if truth is None else truth
 
     async def go() -> list[QuestionResult]:
         results = [QuestionResult(q, {}) for q in questions]
@@ -104,12 +107,20 @@ def run_eval(
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("--set", choices=sorted(QUESTIONS), required=True)
+    ap.add_argument("--set", choices=["seed", "generated"], required=True)
+    ap.add_argument("--gen-dir", type=Path, help="a world written by eval/generate.py")
     ap.add_argument("--ingest", choices=["seed", "recorded"], default="seed")
     ap.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
-    ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--offline", action="store_true", help="never call the network")
-    return ap.parse_args(argv)
+    args = ap.parse_args(argv)
+    if args.set == "generated" and args.gen_dir is None:
+        ap.error("--set generated needs --gen-dir")
+    if args.set == "generated" and args.ingest == "recorded":
+        ap.error("a generated world has no recorded extraction: it replays its own claims")
+    if args.out is None:
+        args.out = GENERATED_OUT if args.set == "generated" else DEFAULT_OUT
+    return args
 
 
 def _build_graph(
@@ -124,7 +135,15 @@ def _build_graph(
 
     extractor: Any
     judge: Any
-    if args.ingest == "seed":
+    if args.set == "generated":  # the generator's hand-checked claims, replayed
+        from app.seed import load_claims_file, load_timeline_file
+
+        extractor = SeedReplayExtractor(
+            claims=load_claims_file(args.gen_dir / "claims.yaml"),
+            timeline=load_timeline_file(args.gen_dir / "episodes.yaml"),
+        )
+        judge = FakeJudge()
+    elif args.ingest == "seed":
         extractor, judge = SeedReplayExtractor(), FakeJudge()
     else:
         extractor = LLMExtractor(tracker, load_registry())
@@ -152,12 +171,39 @@ async def _wipe() -> None:
         await driver.close()
 
 
+def _planted(labels_file: Path, actual: dict[str, list[str]]) -> dict[str, Any]:
+    """Planted (expected) decisions against the ones the engine made, per planted kind."""
+    labels = yaml.safe_load(labels_file.read_text())
+    kinds: dict[str, list[int]] = {}
+    mismatches: list[tuple[str, str, str, str]] = []
+    for eid, lab in labels.items():
+        row = kinds.setdefault(lab["planted"], [0, 0])
+        row[1] += 1
+        if actual.get(eid) == lab["types"]:
+            row[0] += 1
+        else:
+            mismatches.append(
+                (
+                    eid,
+                    lab["planted"],
+                    "+".join(lab["types"]),
+                    "+".join(actual.get(eid, [])) or "none",
+                )
+            )
+    total = sum(r[1] for r in kinds.values())
+    return {
+        "kinds": {k: (r[0], r[1]) for k, r in kinds.items()},
+        "overall": (sum(r[0] for r in kinds.values()), total),
+        "mismatches": mismatches,
+    }
+
+
 def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
     from fastapi.testclient import TestClient
 
     from app.clock import FixedClock
     from app.config import Settings
-    from app.seed import load_timeline
+    from app.seed import load_timeline, load_timeline_file
 
     args = parse_args(argv)
     prepare_cache(args.cache)
@@ -165,11 +211,17 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
     settings = Settings(llm_cache_path=args.cache, **overrides)
     tracker = TrackingClient(LLMClient(settings, transport=transport))
     cfg = EvalConfig.from_settings(settings)
-    questions = yaml.safe_load(QUESTIONS[args.set].read_text())["questions"]
+    generated = args.set == "generated"
+    questions_file = args.gen_dir / "questions.yaml" if generated else QUESTIONS[args.set]
+    questions = yaml.safe_load(questions_file.read_text())["questions"]
+    episodes = load_timeline_file(args.gen_dir / "episodes.yaml") if generated else load_timeline()
+    truth = load_truth(args.gen_dir / "truth.yaml") if generated else None
+    if generated:  # "now" is the day after the world ends, so current questions see every change
+        cfg.now = episodes[-1].occurred_at + timedelta(days=1)
 
     asyncio.run(_wipe())
-    episodes = load_timeline()
     clock = FixedClock(episodes[0].occurred_at)
+    actual: dict[str, list[str]] = {}
     with TestClient(_build_graph(args, cfg, tracker, clock)) as api:
         for ep in episodes:
             clock.t = (
@@ -187,12 +239,21 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
             if r.status_code != 200 or r.json()["status"] != "done":
                 print(f"ingest of {ep.id} failed: {r.text[:300]}", file=sys.stderr)
                 return 1
+            actual[ep.id] = [d["type"] for d in r.json()["decisions"]]
         clock.t = cfg.now  # "now" for the questions is the eval's fixed today
         systems = {
             "memorymesh": MemoryMeshRunner(cfg, api),
-            "baseline": BaselineRunner(cfg, tracker, tracker.embed),
+            "baseline": BaselineRunner(
+                cfg, tracker, tracker.embed, episodes=episodes if generated else None
+            ),
         }
-        result = run_eval(cfg, questions, systems, tracker, ingest=args.ingest)
+        result = run_eval(
+            cfg, questions, systems, tracker, ingest="generated" if generated else args.ingest,
+            truth=truth,
+        )  # fmt: skip
+        if generated:
+            result.planted = _planted(args.gen_dir / "labels.yaml", actual)
+            result.reproduce = f"python eval/harness.py --set generated --gen-dir {args.gen_dir}"
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render_results(result))
