@@ -207,7 +207,12 @@ tasks:
     goal: "Fresh episodes, labels and questions the rules were never tuned on."
     done_when: "python eval/generate.py --seed 1337 produces episodes, labels and questions; harness runs on them"
     depends_on: ["4.3"]
-    cases: [GEN-DETERMINISTIC, GEN-LABELS-FROM-PLANT, GEN-QUESTIONS-AVOID-BOUNDARIES]
+    cases: [GEN-DETERMINISTIC, GEN-LABELS-FROM-PLANT, GEN-QUESTIONS-AVOID-BOUNDARIES,
+            GEN-SEEDS-DIFFER, GEN-EPISODES-INDEPENDENT-OF-QUESTIONS, GEN-EVIDENCE-IS-IN-TEXT,
+            GEN-SOURCE-TYPES-IN-REGISTRY, GEN-PLANT-RATES, GEN-LABEL-RULES,
+            GEN-STALE-PLANT-TRUST-GAP, GEN-TRUTH-READABLE-BY-SCORER, GEN-QUESTIONS-FORMAT,
+            GEN-NAMES-NO-ENVIRONMENT-WORDS, GEN-CLI-WRITES-FILES, GEN-HARNESS-RUNS,
+            GEN-REPLAY-EXTRACTOR]
 
   - id: "5.1"
     title: "feat(ui): Next.js shell and live graph from SSE"
