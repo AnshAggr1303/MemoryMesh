@@ -187,6 +187,65 @@ def test_the_default_world_asks_both_a_flagged_and_an_unflagged_dependency() -> 
     assert flags == {True, False}, "both outcomes must be exercised, or the rule is untested"
 
 
+# ---- EVAL-DEP-PHRASING-SCORABLE / EVAL-DEP-SAME-FOR-BOTH (task 7.2) ----------------------------
+
+
+@pytest.mark.case("EVAL-DEP-PHRASING-SCORABLE")
+@pytest.mark.parametrize("seed", SEEDS)
+def test_a_dependency_question_asks_for_the_library_not_a_yes_or_no(seed: int) -> None:
+    qs = _questions(world(seed), "dependency")
+    assert qs, "no dependency questions"
+    for q in qs:
+        text = q["question"].lower()
+        assert text.startswith(("which ", "what ")), f"{q['id']}: must ask for a name"
+        assert "library" in text, f"{q['id']}: say what kind of name is wanted"
+
+
+@pytest.mark.case("EVAL-DEP-PHRASING-SCORABLE")
+@pytest.mark.parametrize("seed", SEEDS)
+def test_the_scorer_marks_the_library_correct_and_a_yes_or_no_wrong(seed: int) -> None:
+    from scoring import Outcome, load_truth, score
+
+    w = world(seed)
+    truth = load_truth(w.dir / "truth.yaml")
+    qs = _questions(w, "dependency")
+    assert qs, "no dependency questions"
+    for q in qs:
+        caveats = ["may be outdated"] if q.get("expected_caveat") else []
+        got = score(q, Outcome(value=q["expected_value"], caveats=caveats), truth)
+        assert got.passed, f"{q['id']}: {q['question']} -> {q['expected_value']} scored wrong"
+        if q["expected_value"] is not None:
+            assert not score(q, Outcome(value="yes"), truth).passed
+
+
+@pytest.mark.case("EVAL-DEP-SAME-FOR-BOTH")
+def test_both_systems_get_the_same_dependency_question_and_the_same_scorer() -> None:
+    from eval_helpers import answering, eval_config
+    from harness import TrackingClient, run_eval
+    from scoring import load_truth
+
+    from fakes import FakeJsonClient
+
+    w = default_world()
+    qs = _questions(w, "dependency")
+    assert qs, "no dependency questions"
+    seen: dict[str, list[str]] = {"mm": [], "base": []}
+    systems = {"mm": answering(None), "base": answering(None)}
+    for name, runner in systems.items():
+        inner = runner.fn
+
+        async def fn(q: dict[str, Any], n: int, name: str = name, inner: Any = inner) -> Any:
+            seen[name].append(q["question"])
+            return await inner(q, n)
+
+        runner.fn = fn
+    run_eval(
+        eval_config(), qs, systems, TrackingClient(FakeJsonClient(None)),
+        truth=load_truth(w.dir / "truth.yaml"),
+    )  # fmt: skip
+    assert seen["mm"] == seen["base"] == [q["question"] for q in qs]
+
+
 @pytest.mark.case("GEN-DEPENDENCY-CAVEAT-EXPECTATION")
 def test_only_current_dependency_questions_carry_a_caveat_expectation() -> None:
     w = default_world()
@@ -198,7 +257,7 @@ def test_only_current_dependency_questions_carry_a_caveat_expectation() -> None:
 
 @pytest.mark.case("GEN-DEPENDENCY-QUESTIONS")
 @pytest.mark.parametrize("seed", SEEDS)
-def test_a_current_dependency_question_asks_if_the_library_is_still_verified(seed: int) -> None:
+def test_a_current_dependency_question_asks_which_library_is_verified(seed: int) -> None:
     w = world(seed)
     assert _dep_current(w), "no current dependency questions"
     for q in _dep_current(w):
@@ -206,7 +265,8 @@ def test_a_current_dependency_question_asks_if_the_library_is_still_verified(see
         svc = q["key"].split("/")[0]
         assert q["key"] == f"{svc}/verified_compatible/prod"
         assert q["expected_value"] == c["object"]
-        assert q["question"] == f"Is {c['object']} still verified on {svc} prod?"
+        assert q["question"] == f"Which library is currently verified on {svc} prod?"
+        assert c["object"] not in q["question"], "the answer must not be in the question"
         assert "as_of" not in q
 
 
