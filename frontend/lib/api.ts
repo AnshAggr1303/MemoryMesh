@@ -1,0 +1,68 @@
+// Typed client for the FastAPI backend (spec 1.5). Base URL and key come from env.
+const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const KEY = process.env.NEXT_PUBLIC_API_KEY ?? "";
+
+export type Scope = "session" | "user" | "org";
+
+export interface EpisodeIn {
+  text: string;
+  source_name?: string;
+  source_type?: string;
+  occurred_at?: string;
+}
+
+export interface AddResult {
+  episode_id: string;
+  status: string;
+  error: string | null;
+  decisions: Record<string, unknown>[];
+  created: boolean;
+}
+
+export interface SearchQuery {
+  query: string;
+  context?: string;
+  as_of?: string;
+  answer?: boolean;
+}
+
+export interface Health {
+  neo4j: string;
+  vector_indexes: number;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(KEY ? { "X-API-Key": KEY } : {}),
+      ...init?.headers,
+    },
+  });
+  if (!res.ok) throw new ApiError(res.status, await res.text());
+  return (await res.json()) as T;
+}
+
+export const api = {
+  health: () => request<Health>("/admin/health"),
+  add: (body: EpisodeIn, wait = false) =>
+    request<AddResult>(`/memory/add?wait=${wait}`, { method: "POST", body: JSON.stringify(body) }),
+  search: (body: SearchQuery) =>
+    request<unknown>("/memory/search", { method: "POST", body: JSON.stringify(body) }),
+  history: (entity: string, predicate: string, context?: string) => {
+    const q = new URLSearchParams({ entity, predicate, ...(context ? { context } : {}) });
+    return request<unknown[]>(`/memory/history?${q}`);
+  },
+  explain: (factId: string) => request<unknown>(`/memory/explain?fact_id=${encodeURIComponent(factId)}`),
+  eventsUrl: () => `${BASE}/memory/events`,
+};
