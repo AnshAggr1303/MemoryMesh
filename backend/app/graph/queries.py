@@ -123,6 +123,8 @@ SET e.aliases = aliases, e.aliases_text = reduce(t = '', a IN aliases | t + a + 
 """
 
 ENTITY_NAMES = "MATCH (e:Entity) RETURN e.name AS name ORDER BY e.name"
+# Names plus aliases: a question may use either, so the entity guard must accept both.
+ENTITY_ALIASES = "MATCH (e:Entity) UNWIND coalesce(e.aliases, []) AS alias RETURN alias"
 
 # --- episodes -------------------------------------------------------------------------------
 

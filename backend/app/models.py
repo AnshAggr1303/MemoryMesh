@@ -192,6 +192,7 @@ class SearchResult(BaseModel):
     as_of: datetime
     facts: list[ScoredFact]
     answer: Answer | None = None
+    unknown_entities: list[str] = []  # names the question asks about that no entity matches
 
 
 class ExplainResult(BaseModel):
