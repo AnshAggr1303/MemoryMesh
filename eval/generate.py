@@ -45,7 +45,7 @@ QUOTAS = [  # spec 3.4: planted extras as a fraction of the changes
 CONFLICT_KINDS = {"stale_low_trust", "late_correction", "same_day_contradiction", "refinement"}
 LIBS = ["foo", "bar-lib", "baz-sdk", "qux-client", "zeta-utils", "omega-sdk"]
 DEP_SHARE = 0.6  # the share of services that get a verified-compatible claim relying on Python
-QUESTION_WEIGHTS = {  # spec 3.4 mix: current is at most a quarter, the rest is what the memory is for
+QUESTION_WEIGHTS = {  # spec 3.4 mix: current is at most a quarter of the questions
     "current": 0.20, "as-of": 0.25, "context": 0.10,
     "conflict": 0.20, "backfill": 0.10, "dependency": 0.15,
 }  # fmt: skip
@@ -417,7 +417,7 @@ def _questions(
                 out.append(q)
     backfill = list(extras["backfill"])
     rng.shuffle(backfill)
-    for key, a, b, x in backfill[: want["backfill"]]:
+    for key, a, _b, _x in backfill[: want["backfill"]]:
         # Two days into the corrected interval [a, b): not adjacent to either change point.
         q = version_question("backfill", key, a + 2)
         if q:

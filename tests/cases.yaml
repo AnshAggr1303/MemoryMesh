@@ -1176,6 +1176,12 @@ GEN-DEPENDENCY-ENGINE-FLAG:
   given: "a generated world replayed through the app, where each verified_compatible fact depends on the service's python value"
   when: "the graph is read"
   then: "the dependent fact is needs_review exactly when its service's python key has a later change (the truth the question's expected_caveat is derived from)"
+MULTISEED-SEEDS-DISJOINT:
+  task: "4.4"
+  kind: edge
+  given: "a seed listed in both --dev and --heldout"
+  when: "the multi-seed CLI parses its arguments"
+  then: "it refuses with exit status 2 before any run, so a held-out seed can never also be a dev seed"
 GEN-HARNESS-RUNS:
   task: "4.4"
   kind: integration

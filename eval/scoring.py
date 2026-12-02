@@ -59,6 +59,7 @@ class EvalResult:
     results: list[QuestionResult]
     planted: dict[str, Any] | None = None  # generated worlds: planted decisions vs the actual ones
     reproduce: str | None = None
+    requests: int = 0  # LLM requests this run made (0 when it replayed from the cache)
 
 
 def load_truth(path: Path | None = None) -> Truth:
