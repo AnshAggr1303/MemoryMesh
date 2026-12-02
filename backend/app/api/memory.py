@@ -10,7 +10,11 @@ from pydantic import BaseModel, Field
 from app.config import THRESHOLDS
 from app.events import SSE_KEEPALIVE, sse_frame
 from app.graph import episodes, queries
-from app.models import EpisodeIn, Plan
+from app.models import EpisodeIn, ExplainResult, Plan, SearchQuery, SearchResult
+from app.read.answer import answer as make_answer
+from app.read.history import explain as explain_fact
+from app.read.history import history as fact_history
+from app.read.search import search
 from app.write.disputes import resolve_human
 from app.write.emit import Recorder, chain_edges
 from app.write.ingest import ingest
@@ -119,3 +123,51 @@ async def events(request: Request, last_event_id: int | None = None) -> Streamin
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/search")
+async def search_memory(body: SearchQuery, request: Request) -> SearchResult:
+    """Ranked facts for a question and, unless `answer` is false, a cited answer."""
+    state = request.app.state
+    now = state.clock.now()
+    result = await search(
+        state.driver, state.registry, body, now, embed=state.embed, client=state.llm
+    )
+    if body.answer:
+        reasons = await _review_reasons(state.driver, [s.fact.id for s in result.facts])
+        result.answer = await make_answer(
+            body.query,
+            result.as_of,
+            result.facts,
+            state.llm,
+            context_named=bool(body.context or result.parsed.context),
+            reasons=reasons,
+        )
+    return result
+
+
+async def _review_reasons(driver: Any, ids: list[str]) -> dict[str, str]:
+    """For a needs_review fact: the dependency that changed, as the caveat should name it."""
+    if not ids:
+        return {}
+    records, _, _ = await driver.execute_query(queries.REVIEW_REASONS, ids=ids)
+    return {
+        r["id"]: f"{r['entity']} {r['predicate']} {r['value']} ({r['status']})" for r in records
+    }
+
+
+@router.get("/history")
+async def history(
+    request: Request, entity: str, predicate: str, context: str | None = None
+) -> list[ExplainResult]:
+    state = request.app.state
+    return await fact_history(state.driver, entity, predicate, context, state.clock.now())
+
+
+@router.get("/explain")
+async def explain(request: Request, fact_id: str) -> ExplainResult:
+    state = request.app.state
+    result = await explain_fact(state.driver, fact_id, state.clock.now())
+    if result is None:
+        raise HTTPException(404, f"fact {fact_id} not found")
+    return result

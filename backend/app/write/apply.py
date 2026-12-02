@@ -88,10 +88,12 @@ async def apply(plan: Plan, tx: AsyncManagedTransaction) -> None:
     await _require(
         tx, queries.CREATE_DECISION, "create decision", episode_id=d.episode_id, props=props
     )
-    if d.new_fact_id:
-        await _require(
-            tx, queries.DECISION_DECIDED, "decided", decision_id=d.id, fact_id=d.new_fact_id
-        )
+    # Every fact a plan creates was decided by it: a backfill makes a split copy as well.
+    decided = dict.fromkeys(
+        [*([d.new_fact_id] if d.new_fact_id else []), *(f.id for f in plan.create)]
+    )
+    for fact_id in decided:
+        await _require(tx, queries.DECISION_DECIDED, "decided", decision_id=d.id, fact_id=fact_id)
     for fact_id in d.affected_fact_ids:
         await _require(tx, queries.DECISION_AFFECTED, "affected", decision_id=d.id, fact_id=fact_id)
 

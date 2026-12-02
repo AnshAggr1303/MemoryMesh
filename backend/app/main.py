@@ -12,7 +12,7 @@ from app.llm.client import LLMClient
 from app.llm.fakes import FakeJudge, SeedReplayExtractor
 from app.llm.judge import LLMJudge
 from app.registry import load_registry
-from app.write.extract import LLMExtractor
+from app.write.extract import JsonClient, LLMExtractor
 from app.write.resolve import Embedder
 from app.write.values import CachingJudge, Judge
 from app.write.worker import Extractor, Worker
@@ -23,6 +23,7 @@ def create_app(
     extractor: Extractor | None = None,
     judge: Judge | None = None,
     embed: Embedder | None = None,
+    llm: JsonClient | None = None,
     clock: Clock | None = None,
     workers: int | None = None,
 ) -> FastAPI:
@@ -33,7 +34,7 @@ def create_app(
         settings = get_settings()
         driver = make_driver(settings)
         await apply_schema(driver)
-        ext, jdg, emb = extractor, judge, embed
+        ext, jdg, emb, query_llm = extractor, judge, embed, llm
         registry = load_registry()
         if settings.use_fakes:
             ext = ext or SeedReplayExtractor()
@@ -44,6 +45,7 @@ def create_app(
             ext = LLMExtractor(client, registry)
             jdg = jdg or CachingJudge(LLMJudge(client))
             emb = emb or client.embed
+            query_llm = query_llm or client
         the_clock = clock or SystemClock()
         hub = EventHub(the_clock)
         worker = Worker(
@@ -54,6 +56,8 @@ def create_app(
         app.state.registry = registry
         app.state.clock = the_clock
         app.state.events = hub
+        app.state.embed = emb
+        app.state.llm = query_llm
         app.state.worker = worker
         try:
             yield
