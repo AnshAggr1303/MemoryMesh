@@ -9,7 +9,7 @@ import json
 from datetime import datetime
 from typing import Any
 
-from app.models import Episode, Predicate
+from app.models import Episode, Predicate, ScoredFact
 from app.registry import Registry
 
 EXTRACT_SYSTEM = """\
@@ -207,4 +207,62 @@ def parse_schema(registry: Registry) -> dict[str, Any]:
             "context": {"type": ["string", "null"], "enum": [*registry.contexts, None]},
         },
         "required": ["entities", "predicate", "intent", "as_of", "context"],
+    }
+
+
+ANSWER_SYSTEM = """\
+You answer questions using ONLY the facts provided. Every statement must cite fact ids like [F2].
+If the facts do not answer the question, say so and set answer_value to null.
+Answer with JSON only.
+"""
+
+_ANSWER_USER_TEMPLATE = """\
+Question: "{question}"   (asked as of {as_of:%Y-%m-%d})
+
+FACTS
+{facts}
+
+Rules:
+- answer_value: the single value that answers the question, written as in the fact, or null.
+- If a fact you use is DISPUTED, name both values, say which has more support, and add a caveat.
+- If a fact you use is NEEDS_REVIEW, add the caveat "may be outdated: <the change it depends on>".
+  Never add that caveat for a fact that is not marked NEEDS_REVIEW.
+- If facts exist for several contexts, label each ("prod: ..., staging: ...").
+- If no context is named in the question, answer with the prod/global value first and label every other context separately.
+- For "why" questions, name the sources and dates behind the fact.
+"""  # noqa: E501 - the context rule is one line on purpose
+
+
+def _fact_block(n: int, s: ScoredFact) -> str:
+    f = s.fact
+    until = f"{f.valid_to:%Y-%m-%d}" if f.valid_to else "now"
+    marks = ""
+    if f.status.value == "disputed" or "disputed" in s.flags:
+        marks += " · DISPUTED"
+    if f.needs_review or "needs_review" in s.flags:
+        marks += " · NEEDS_REVIEW"
+    sources = ", ".join(f"{e.source_name} {e.occurred_at:%Y-%m-%d}" for e in s.sources) or "none"
+    return (
+        f"[F{n}] {s.entity_name} · {f.predicate} = {f.value} · {f.context}"
+        f" · valid {f.valid_from:%Y-%m-%d} → {until}\n"
+        f"     confidence {s.effective_confidence:.2f} · status {f.status.value}{marks}"
+        f" · sources: {sources}"
+    )
+
+
+def build_answer_user(question: str, as_of: datetime, facts: list[ScoredFact]) -> str:
+    block = "\n".join(_fact_block(i, s) for i, s in enumerate(facts, start=1))
+    return _ANSWER_USER_TEMPLATE.format(question=question, as_of=as_of, facts=block)
+
+
+def answer_schema() -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "answer_value": {"type": ["string", "null"]},
+            "answer_text": {"type": "string"},
+            "citations": {"type": "array", "items": {"type": "string", "pattern": "^F[0-9]+$"}},
+            "caveats": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["answer_value", "answer_text", "citations", "caveats"],
     }

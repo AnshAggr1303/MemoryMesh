@@ -114,3 +114,46 @@ def candidate(
     from app.read.rank import Candidate
 
     return Candidate(fact=fact(id=fid, **fact_kw), entity_name=entity_name, sources=sources or [])  # type: ignore[arg-type]
+
+
+def scored(
+    fid: str = "f1",
+    value: str = "3.12.4",
+    context: str = "prod",
+    entity_name: str = "payments-api",
+    c_eff: float = 0.99,
+    flags: list[str] | None = None,
+    sources: list[object] | None = None,
+    **fact_kw: object,
+) -> object:
+    """A ScoredFact around fact(id=fid, value=value, context=context). `flags` also set the
+    matching fact fields (status disputed, needs_review) so either signal reads the same."""
+    from app.models import ScoredFact
+
+    flags = flags or []
+    kw: dict[str, object] = {"id": fid, "value": value, "value_norm": value, "context": context}
+    if "disputed" in flags:
+        kw["status"] = "disputed"
+    if "needs_review" in flags:
+        kw["needs_review"] = True
+    return ScoredFact(
+        fact=fact(**{**kw, **fact_kw}),  # type: ignore[arg-type]
+        entity_name=entity_name,
+        score=0.5,
+        effective_confidence=c_eff,
+        sources=sources or [],  # type: ignore[arg-type]
+        flags=flags,  # type: ignore[arg-type]
+    )
+
+
+def source_ref(name: str = "deploy_log", when: datetime | None = None) -> object:
+    from app.models import EpisodeRef
+
+    return EpisodeRef(
+        id="ep-" + name,
+        source_name=name,
+        source_type=name,
+        trust=0.9,
+        occurred_at=when or utc(2026, 3, 2),
+        text="episode text",
+    )

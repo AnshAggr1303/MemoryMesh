@@ -862,6 +862,138 @@ API-EXPLAIN-COMPLETE:
   given: "the golden graph"
   when: "GET /memory/explain for 3.12.4"
   then: "sources from deploy_log, ops_chat, health_check; replaced includes 3.12; rival list empty"
+ANS-DISPUTED-CAVEAT-ADDED:
+  task: "4.2"
+  kind: rule
+  given: "a cited fact is disputed and no caveat of the LLM mentions 'disputed'"
+  when: "post-processing"
+  then: "a 'Disputed: ...' caveat is added; one is not added twice, nor for an uncited disputed fact"
+ANS-NEEDS-REVIEW-REASON:
+  task: "4.2"
+  kind: rule
+  given: "a cited needs_review fact, with and without a reason for its change"
+  when: "post-processing"
+  then: "the caveat is 'may be outdated: <reason>', or the generic reason when none is known; never duplicated"
+ANS-NO-LLM-CALL-WITHOUT-FACTS:
+  task: "4.2"
+  kind: edge
+  given: "no facts, and a client that would fail if called"
+  when: "answer"
+  then: "the client is never called"
+ANS-LLM-FAILURE-FALLBACK:
+  task: "4.2"
+  kind: edge
+  given: "no client, a client that raises, or one that returns a malformed answer"
+  when: "answer"
+  then: "a deterministic answer from the first ordered fact, citing it"
+ANS-UNGROUNDED-FALLBACK:
+  task: "4.2"
+  kind: edge
+  given: "the LLM cites nothing, or only non-existent facts, while facts exist"
+  when: "answer"
+  then: "the deterministic fallback from the first ordered fact"
+ANS-PROMPT-FACTS-BLOCK:
+  task: "4.2"
+  kind: rule
+  given: "scored facts, one disputed, one needs_review, one closed"
+  when: "the answer prompt is built"
+  then: "each fact is a numbered [Fn] line with value, context, validity, confidence, status, flags and sources"
+ANS-CONTEXT-LEAD-ORDER:
+  task: "4.2"
+  kind: rule
+  given: "no context named; facts in staging, prod, dev, global order"
+  when: "the facts are ordered for the answer"
+  then: "prod and global facts come first, rank order kept inside each group"
+ANS-CONTEXT-OTHERS-LABELLED:
+  task: "4.2"
+  kind: rule
+  given: "no context named; the answer cites a prod and a staging fact and does not name staging"
+  when: "post-processing"
+  then: "an 'Other contexts: staging: <value> [Fn].' sentence is appended, once per fact, never duplicated"
+ANS-CONTEXT-VALUE-FROM-LEAD:
+  task: "4.2"
+  kind: rule
+  given: "no context named; the LLM's answer_value is the staging value while citing prod and staging"
+  when: "post-processing"
+  then: "answer_value becomes the prod value; a lead fact that was not cited is cited"
+ANS-CONTEXT-NAMED-NO-REORDER:
+  task: "4.2"
+  kind: edge
+  given: "a context was named in the question"
+  when: "answer"
+  then: "facts keep their rank order, answer_value and text are left as the LLM wrote them"
+ANS-GOLDEN-MULTI-CONTEXT:
+  task: "4.2"
+  kind: integration
+  given: "the golden graph and a fake LLM that leads with the staging value"
+  when: "POST /memory/search 'What Python version does payments-api run?'"
+  then: "answer_value 3.12.4 (prod); F1 in the prompt is the prod fact; the text labels staging 3.13 separately"
+ANS-CONTEXT-RULE-SAME-KEY-ONLY:
+  task: "4.2"
+  kind: edge
+  given: "cited facts that span contexts but belong to different entities or predicates, or a model answer_value of null, or a prod fact of another entity among the retrieved facts"
+  when: "the context rule runs"
+  then: "it only looks within one (entity, predicate) key: an unrelated prod fact is never pulled in or cited, a null answer_value is never replaced, and values of different keys are never rewritten"
+ANS-CONTEXT-LABEL-WORD-BOUNDARY:
+  task: "4.2"
+  kind: edge
+  given: "an answer text that says 'development' for a cited dev-context fact"
+  when: "other contexts are labelled"
+  then: "the word dev is not found inside 'development', so the Other contexts sentence is still added"
+ANS-CAVEAT-SPURIOUS-DROPPED:
+  task: "4.2"
+  kind: rule
+  given: "the model adds a 'may be outdated' caveat but no cited fact is needs_review"
+  when: "post-processing"
+  then: "that caveat is dropped; other caveats stay"
+ANS-NEEDS-REVIEW-REASON-PREFERRED:
+  task: "4.2"
+  kind: rule
+  given: "a cited needs_review fact whose changed dependency is known, and a model caveat that names something else"
+  when: "post-processing"
+  then: "the model's 'may be outdated' caveat is replaced by the one naming the dependency that changed"
+ANS-DISPUTED-CAVEAT-PER-FACT:
+  task: "4.2"
+  kind: rule
+  given: "two cited disputed facts and a model caveat naming only one of them"
+  when: "post-processing"
+  then: "the other disputed fact still gets its own caveat"
+API-SEARCH-ENDPOINT:
+  task: "4.2"
+  kind: api
+  given: "the golden graph"
+  when: "POST /memory/search with the q1 question"
+  then: "a SearchResult with ranked facts, as_of = the app clock, and a cited answer"
+API-SEARCH-NO-ANSWER-WHEN-DISABLED:
+  task: "4.2"
+  kind: api
+  given: "the golden graph"
+  when: "POST /memory/search with answer false"
+  then: "answer is null and the LLM is not asked to answer"
+API-EXPLAIN-UNKNOWN-404:
+  task: "4.2"
+  kind: api
+  given: "a fact id that does not exist"
+  when: "GET /memory/explain"
+  then: "404"
+API-HISTORY-CONTEXT-FILTER:
+  task: "4.2"
+  kind: api
+  given: "the golden graph"
+  when: "GET /memory/history with and without context, and for an unknown entity"
+  then: "only the asked context is returned; an unknown entity gives an empty list"
+ANS-Q1-CITED-ANSWER:
+  task: "4.2"
+  kind: integration
+  given: "the golden graph and the q1 question"
+  when: "POST /memory/search"
+  then: "answer_value 3.12.4 with a citation that is the id of the 3.12.4 fact"
+ANS-Q9-NEEDS-REVIEW-CAVEAT:
+  task: "4.2"
+  kind: integration
+  given: "the golden graph, the spec's q9 (seed q6: is foo still verified) and a fake LLM that gave no caveat"
+  when: "POST /memory/search"
+  then: "the foo fact is needs_review and the answer has a caveat containing 'may be outdated'"
 
 # ---------- 4.3-4.4 eval ----------
 EVAL-BASELINE-SAME-PROMPT:
