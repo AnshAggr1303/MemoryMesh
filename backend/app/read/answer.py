@@ -94,36 +94,89 @@ async def answer(
             log.warning("answer model failed, answering from the top fact: %s", exc)
     value, text, cited, caveats = _parse(raw, len(ordered)) or _fallback(ordered)
 
-    # With no context named and several contexts cited, the prod/global value leads and the
-    # others are labelled separately.
-    if not context_named and len({ordered[i].fact.context for i in cited}) > 1:
-        lead_cited = [i for i in cited if _lead(ordered[i])]
-        if not lead_cited:
-            lead_cited = [next((i for i, s in enumerate(ordered) if _lead(s)), -1)]
-            if lead_cited[0] >= 0:
-                cited.append(lead_cited[0])
-            else:
-                lead_cited = []
-        if lead_cited and not any(_same(value, ordered[i]) for i in lead_cited):
-            value = ordered[lead_cited[0]].fact.value
-        for i in cited:
-            f = ordered[i].fact
-            if not _lead(ordered[i]) and f.context.lower() not in text.lower():
-                text += f" Other contexts: {f.context}: {f.value} [F{i + 1}]."
-
-    for i in cited:
-        s = ordered[i]
-        if _disputed(s) and not any("disputed" in c.lower() for c in caveats):
-            caveats.append(
-                f"Disputed: {s.fact.value} and its rival values are both recorded; "
-                "this one is not settled"
-            )
-        if _needs_review(s) and not any("may be outdated" in c.lower() for c in caveats):
-            why = (reasons or {}).get(s.fact.id, "a fact it depends on changed")
-            caveats.append(f"may be outdated: {why}")
+    if not context_named:
+        value, text = _apply_context_rule(ordered, cited, value, text)
+    caveats = _caveats(ordered, cited, caveats, reasons or {})
     return Answer(
         answer_value=value,
         answer_text=text,
         citations=[ordered[i].fact.id for i in cited],
         caveats=caveats,
     )
+
+
+def _key(s: ScoredFact) -> tuple[str, str]:
+    return (s.fact.entity_id, s.fact.predicate)
+
+
+def _named(text: str, word: str) -> bool:
+    """The context shows up as a word ('dev' is not inside 'development')."""
+    return re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", text, re.I) is not None
+
+
+def _apply_context_rule(
+    ordered: list[ScoredFact], cited: list[int], value: str | None, text: str
+) -> tuple[str | None, str]:
+    """No context named: for one key cited in several contexts, the prod/global value leads and
+    every other context is labelled separately. Only facts of that same key are ever touched."""
+    groups: dict[tuple[str, str], list[int]] = {}
+    for i in cited:
+        groups.setdefault(_key(ordered[i]), []).append(i)
+    multi = [k for k, idx in groups.items() if len({ordered[i].fact.context for i in idx}) > 1]
+    for key in multi:
+        lead = [i for i in groups[key] if _lead(ordered[i])]
+        if not lead:
+            # Only non-lead contexts were cited: bring in this key's own prod/global fact.
+            found = next((i for i, s in enumerate(ordered) if _key(s) == key and _lead(s)), None)
+            if found is not None:
+                cited.append(found)
+                lead = [found]
+        # One cited key means one value to enforce; a null answer or several keys is left alone.
+        if lead and len(groups) == 1 and value is not None:
+            if not any(_same(value, ordered[i]) for i in lead):
+                value = ordered[lead[0]].fact.value
+        for i in groups[key]:
+            f = ordered[i].fact
+            if not _lead(ordered[i]) and not _named(text, f.context):
+                text += f" Other contexts: {f.context}: {f.value} [F{i + 1}]."
+    return value, text
+
+
+_OUTDATED = "may be outdated"
+
+
+def _caveats(
+    ordered: list[ScoredFact], cited: list[int], model: list[str], reasons: dict[str, str]
+) -> list[str]:
+    """The model's caveats, corrected: flags are decided by the facts, never by the wording."""
+    used = [ordered[i] for i in cited]
+    caveats = list(model)
+    review = [s for s in used if _needs_review(s)]
+    if not review:
+        caveats = [c for c in caveats if _OUTDATED not in c.lower()]  # nothing to be outdated
+    elif any(
+        s.fact.id in reasons and reasons[s.fact.id].lower() not in " ".join(caveats).lower()
+        for s in review
+    ):
+        # The model rarely knows which dependency changed; the graph does.
+        caveats = [c for c in caveats if _OUTDATED not in c.lower()]
+    disputed = [s for s in used if _disputed(s)]
+    for s in disputed:
+        value = s.fact.value.lower()
+        # One disputed fact: any "disputed" caveat covers it. Several: each must be named.
+        covered = any(
+            "disputed" in c.lower() and (len(disputed) == 1 or value in c.lower()) for c in caveats
+        )
+        if not covered:
+            caveats.append(
+                f"Disputed: {s.fact.value} and its rival values are both recorded; "
+                "this one is not settled"
+            )
+    for s in review:
+        reason = reasons.get(s.fact.id)
+        if reason is None:
+            if not any(_OUTDATED in c.lower() for c in caveats):
+                caveats.append(f"{_OUTDATED}: a fact it depends on changed")
+        elif reason.lower() not in " ".join(caveats).lower():
+            caveats.append(f"{_OUTDATED}: {reason}")
+    return caveats

@@ -916,6 +916,36 @@ ANS-GOLDEN-MULTI-CONTEXT:
   given: "the golden graph and a fake LLM that leads with the staging value"
   when: "POST /memory/search 'What Python version does payments-api run?'"
   then: "answer_value 3.12.4 (prod); F1 in the prompt is the prod fact; the text labels staging 3.13 separately"
+ANS-CONTEXT-RULE-SAME-KEY-ONLY:
+  task: "4.2"
+  kind: edge
+  given: "cited facts that span contexts but belong to different entities or predicates, or a model answer_value of null, or a prod fact of another entity among the retrieved facts"
+  when: "the context rule runs"
+  then: "it only looks within one (entity, predicate) key: an unrelated prod fact is never pulled in or cited, a null answer_value is never replaced, and values of different keys are never rewritten"
+ANS-CONTEXT-LABEL-WORD-BOUNDARY:
+  task: "4.2"
+  kind: edge
+  given: "an answer text that says 'development' for a cited dev-context fact"
+  when: "other contexts are labelled"
+  then: "the word dev is not found inside 'development', so the Other contexts sentence is still added"
+ANS-CAVEAT-SPURIOUS-DROPPED:
+  task: "4.2"
+  kind: rule
+  given: "the model adds a 'may be outdated' caveat but no cited fact is needs_review"
+  when: "post-processing"
+  then: "that caveat is dropped; other caveats stay"
+ANS-NEEDS-REVIEW-REASON-PREFERRED:
+  task: "4.2"
+  kind: rule
+  given: "a cited needs_review fact whose changed dependency is known, and a model caveat that names something else"
+  when: "post-processing"
+  then: "the model's 'may be outdated' caveat is replaced by the one naming the dependency that changed"
+ANS-DISPUTED-CAVEAT-PER-FACT:
+  task: "4.2"
+  kind: rule
+  given: "two cited disputed facts and a model caveat naming only one of them"
+  when: "post-processing"
+  then: "the other disputed fact still gets its own caveat"
 API-SEARCH-ENDPOINT:
   task: "4.2"
   kind: api

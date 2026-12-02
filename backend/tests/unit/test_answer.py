@@ -461,3 +461,73 @@ async def test_with_a_context_named_no_other_contexts_sentence_is_appended() -> 
         Q, ASOF, facts, _llm("3.13", "T", citations=["F1", "F2"]), context_named=True
     )
     assert res.answer_text == "T"
+
+
+# ---------- review fixes ----------
+
+
+@pytest.mark.case("ANS-CONTEXT-RULE-SAME-KEY-ONLY")
+async def test_a_prod_fact_of_another_entity_is_never_pulled_in() -> None:
+    facts = [
+        _s("other", "3.9", "prod", entity_id="e2", entity_name="foo-svc"),
+        _s("stg", "3.13", "staging"),
+        _s("dev", "3.14", "dev"),
+    ]
+    llm = _llm("3.13", "staging runs 3.13, dev 3.14 [F2] [F3]", ["F2", "F3"])
+    res = await answer(Q, ASOF, facts, llm)
+    assert "other" not in res.citations, "an unrelated prod fact must not be cited"
+    assert res.answer_value == "3.13", "and must not overwrite the model's value"
+
+
+@pytest.mark.case("ANS-CONTEXT-RULE-SAME-KEY-ONLY")
+async def test_a_null_answer_value_is_never_replaced() -> None:
+    facts = [_s("p", "3.12.4", "prod"), _s("s", "3.13", "staging")]
+    res = await answer(
+        Q, ASOF, facts, _llm(None, "prod and staging differ [F1] [F2]", ["F1", "F2"])
+    )
+    assert res.answer_value is None
+
+
+@pytest.mark.case("ANS-CONTEXT-RULE-SAME-KEY-ONLY")
+async def test_values_of_different_keys_are_not_rewritten() -> None:
+    facts = [
+        _s("p", "3.12.4", "prod"),
+        _s("x", "9", "staging", entity_id="e2", predicate="runs_postgres", entity_name="billing"),
+    ]
+    res = await answer(
+        Q, ASOF, facts, _llm("9", "billing runs 9 [F2], payments 3.12.4 [F1]", ["F1", "F2"])
+    )
+    assert res.answer_value == "9", "two different keys: the rule has no single value to enforce"
+    assert "Other contexts" not in res.answer_text
+
+
+@pytest.mark.case("ANS-CONTEXT-LABEL-WORD-BOUNDARY")
+async def test_dev_is_not_found_inside_the_word_development() -> None:
+    facts = [_s("p", "3.12.4", "prod"), _s("d", "3.14", "dev")]
+    llm = _llm("3.12.4", "payments-api runs 3.12.4 in development builds [F1] [F2]", ["F1", "F2"])
+    res = await answer(Q, ASOF, facts, llm)
+    assert "Other contexts: dev: 3.14 [F2]." in res.answer_text
+
+
+@pytest.mark.case("ANS-CAVEAT-SPURIOUS-DROPPED")
+async def test_a_may_be_outdated_caveat_is_dropped_when_no_cited_fact_needs_review() -> None:
+    caveats = ["may be outdated: health-check 2026-03-12", "confidence is moderate"]
+    res = await answer(Q, ASOF, [_s("a")], _llm(caveats=caveats))
+    assert res.caveats == ["confidence is moderate"]
+
+
+@pytest.mark.case("ANS-NEEDS-REVIEW-REASON-PREFERRED")
+async def test_the_servers_dependency_reason_replaces_a_caveat_naming_a_source() -> None:
+    reason = "payments-api runs_python 3.10 (historical)"
+    facts = [_s("foo", "foo", flags=["needs_review"])]
+    llm = _llm("foo", "foo is verified [F1]", caveats=["may be outdated: qa-note-0120 2026-01-20"])
+    res = await answer(Q, ASOF, facts, llm, reasons={"foo": reason})
+    assert res.caveats == [f"may be outdated: {reason}"]
+
+
+@pytest.mark.case("ANS-DISPUTED-CAVEAT-PER-FACT")
+async def test_each_disputed_fact_gets_a_caveat_that_names_its_value() -> None:
+    facts = [_s("a", "3.11", flags=["disputed"]), _s("b", "3.10", flags=["disputed"])]
+    llm = _llm("3.11", "3.11 or 3.10 [F1] [F2]", ["F1", "F2"], ["Disputed: 3.11 has more support"])
+    res = await answer(Q, ASOF, facts, llm)
+    assert len(res.caveats) == 2 and "3.10" in res.caveats[1], "the second fact needs its own"

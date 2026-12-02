@@ -226,6 +226,7 @@ Rules:
 - answer_value: the single value that answers the question, written as in the fact, or null.
 - If a fact you use is DISPUTED, name both values, say which has more support, and add a caveat.
 - If a fact you use is NEEDS_REVIEW, add the caveat "may be outdated: <the change it depends on>".
+  Never add that caveat for a fact that is not marked NEEDS_REVIEW.
 - If facts exist for several contexts, label each ("prod: ..., staging: ...").
 - If no context is named in the question, answer with the prod/global value first and label every other context separately.
 - For "why" questions, name the sources and dates behind the fact.
