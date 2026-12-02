@@ -257,7 +257,7 @@ def test_only_current_dependency_questions_carry_a_caveat_expectation() -> None:
 
 @pytest.mark.case("GEN-DEPENDENCY-QUESTIONS")
 @pytest.mark.parametrize("seed", SEEDS)
-def test_a_current_dependency_question_asks_if_the_library_is_still_verified(seed: int) -> None:
+def test_a_current_dependency_question_asks_which_library_is_verified(seed: int) -> None:
     w = world(seed)
     assert _dep_current(w), "no current dependency questions"
     for q in _dep_current(w):
