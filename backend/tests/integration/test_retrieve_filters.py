@@ -292,3 +292,40 @@ def test_a_failing_embedder_does_not_fail_the_episode_and_leaves_the_fact_unembe
     assert out["status"] == "done", "an embed failure must never fail the episode"
     got = run_db(_fact_rows)
     assert [r["n"] for r in got] == [None], "the fact exists, just without an embedding"
+
+
+# ---------- READ-DISPUTED-RETURNED-WITH-STATUS ----------
+
+
+@pytest.mark.integration
+@pytest.mark.case("READ-DISPUTED-RETURNED-WITH-STATUS")
+def test_a_disputed_fact_comes_back_flagged_and_below_an_equal_current_one(
+    seed_base: Seed, run_db: Run
+) -> None:
+    seed_base(
+        facts=[
+            _f("cur", "3.12.4", confidence=0.8, valid_to=utc(2026, 5, 1)),
+            _f("dis", "3.11", confidence=0.8, valid_to=utc(2026, 5, 1), status=FactStatus.disputed),
+        ]
+    )
+    res = _search(run_db, as_of=utc(2026, 3, 10))
+    by_id = {s.fact.id: s for s in res.facts}
+    assert by_id["dis"].fact.status is FactStatus.disputed, "the status travels with the fact"
+    assert "disputed" in by_id["dis"].flags and "disputed" not in by_id["cur"].flags
+    assert by_id["dis"].score == pytest.approx(0.9 * by_id["cur"].score), "x0.9, not hidden"
+    assert _ids(res) == ["cur", "dis"]
+
+
+# ---------- READ-CEFF-AT-AS-OF ----------
+
+
+@pytest.mark.integration
+@pytest.mark.case("READ-CEFF-AT-AS-OF")
+@pytest.mark.parametrize(("as_of", "want"), [(utc(2026, 1, 1), 0.8), (utc(2026, 4, 1), 0.4)])
+def test_effective_confidence_is_decayed_to_as_of_not_to_now(
+    seed_base: Seed, run_db: Run, as_of: datetime, want: float
+) -> None:
+    # Open fact, runs_python half-life 90 d, confirmed 2026-01-01; "now" (NOW) is 2026-04-01.
+    seed_base(facts=[_f("a", "3.12", confidence=0.8, last_confirmed_at=utc(2026, 1, 1))])
+    res = _search(run_db, as_of=as_of)
+    assert res.facts[0].effective_confidence == pytest.approx(want, abs=0.005)

@@ -784,6 +784,18 @@ READ-RETRIEVE-K-FILTERED-AFTER:
   given: "the thresholds"
   when: "read"
   then: "RETRIEVE_K is 50 (spec 2C: filtering by time happens after retrieval, so each list needs room)"
+READ-DISPUTED-RETURNED-WITH-STATUS:
+  task: "4.1"
+  kind: rule
+  given: "a disputed fact and a current fact of equal confidence for one question"
+  when: "searching"
+  then: "the disputed fact is returned with status disputed and the disputed flag, ranked below the current one (x0.9), never hidden"
+READ-CEFF-AT-AS-OF:
+  task: "4.1"
+  kind: rule
+  given: "an open fact with a 90-day half-life, confirmed on 2026-01-01, searched with now = 2026-04-01"
+  when: "as_of is 2026-01-01 versus 2026-04-01"
+  then: "effective_confidence is decayed to the as_of date (0.8 and 0.4), not to now"
 READ-PARSER-LLM-SUCCESS:
   task: "4.1"
   kind: rule
