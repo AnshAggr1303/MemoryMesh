@@ -203,3 +203,16 @@ def test_last_fact_upserted_of_every_fact_equals_its_stored_state(run: Run) -> N
         assert _iso(view["valid_from"]) == s["valid_from"], f"{label}: valid_from"
         assert _iso(view["valid_to"]) == s.get("valid_to"), f"{label}: valid_to"
         assert bool(view["needs_review"]) == bool(s.get("needs_review", False)), label
+
+
+@pytest.mark.integration
+@pytest.mark.case("EVT-EDGE-CREATED-ONCE-PER-TRANSACTION")
+def test_no_edge_is_created_twice_in_one_claim_transaction(run: Run) -> None:
+    seen: set[tuple[str, str, str]] = set()
+    for e in run.events:
+        if e.type in ("entity.resolved", "episode.done"):  # a new claim's transaction follows
+            seen = set()
+        if e.type == "edge.created":
+            edge = (e.payload["from"], e.payload["to"], e.payload["type"])
+            assert edge not in seen, f"{edge} announced twice in one transaction (seq {e.seq})"
+            seen.add(edge)

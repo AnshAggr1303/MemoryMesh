@@ -162,3 +162,15 @@ def test_sse_frame_is_id_event_data_and_blank_line() -> None:
 @pytest.mark.case("EVT-SSE-FRAME")
 def test_keepalive_is_an_sse_comment() -> None:
     assert SSE_KEEPALIVE == ": keepalive\n\n"
+
+
+@pytest.mark.case("EVT-LAST-ID-AHEAD-OF-HEAD")
+async def test_last_id_ahead_of_head_replays_the_whole_buffer() -> None:
+    h = hub()
+    fill(h, 3)
+    agen = h.stream(50, keepalive_s=5.0)
+    try:
+        got = [await asyncio.wait_for(anext(agen), 1) for _ in range(3)]
+    finally:
+        await agen.aclose()
+    assert [e.seq for e in got if e] == [1, 2, 3], "a restarted server numbers from 1 again"

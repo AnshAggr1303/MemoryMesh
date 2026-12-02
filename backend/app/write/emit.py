@@ -103,7 +103,7 @@ class Recorder:
             edges += [
                 (a, rel, b)
                 for a, rel, b in plan.edges
-                if rel != "FROM_SOURCE" and not (rel == "SUPERSEDES" and plan.rebuild_chain)
+                if rel not in ("FROM_SOURCE", "SUPERSEDES")  # SUPERSEDES comes from the chain diff
             ]
             if i == 0:
                 edges += self._links
@@ -116,6 +116,7 @@ class Recorder:
                     (
                         "propagation.applied",
                         {
+                            # With several bases the rows can't say which one reached whom.
                             "base_fact_id": plan.propagate_from[0],
                             "dependents": [
                                 {k: r[k] for k in ("id", "hops", "confidence", "status")}

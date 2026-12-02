@@ -70,6 +70,8 @@ class EventHub:
         events published from now on.
         """
         cursor = self._head if last_seq is None else last_seq
+        if cursor > self._head:  # the server restarted and numbers from 1 again: replay it all
+            cursor = 0
         while True:
             pending = self.since(cursor)
             if not pending:

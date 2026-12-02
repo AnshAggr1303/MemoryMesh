@@ -644,6 +644,18 @@ EVT-E11-DECISIONS-AND-DISPUTE:
   given: "a seed replay"
   when: "E11 is added"
   then: "decision.made DUPLICATE R3 then RESOLVE R13, then dispute.resolved"
+EVT-EDGE-CREATED-ONCE-PER-TRANSACTION:
+  task: "3.4"
+  kind: edge
+  given: "a seed replay, where E3 supersedes 3.10 with 3.11 (R11)"
+  when: "the events of one claim's transaction are read"
+  then: "no (from, to, type) edge appears twice in its edge.created events, SUPERSEDES included"
+EVT-LAST-ID-AHEAD-OF-HEAD:
+  task: "3.4"
+  kind: edge
+  given: "a client whose Last-Event-ID is larger than the hub's head (the server restarted and numbering began again)"
+  when: "it reconnects"
+  then: "it is replayed the whole buffer instead of waiting silently for seq to pass its old number"
 
 # ---------- 4.x read ----------
 READ-RRF-NORMALISED:
