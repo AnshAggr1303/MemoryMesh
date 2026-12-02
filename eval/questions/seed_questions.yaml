@@ -1,33 +1,121 @@
 # Seed questions for retrieval tests (task 4.1) and the eval harness (task 4.3 extends this file).
 # expected_value is the normalised value of the top fact; quoted so "3.10" stays a string.
+# category: current | as-of | context | conflict | dependency (the harness reports per category).
+# key: entity/predicate/context the question is about (the stale-answer metric looks it up).
 questions:
   - id: q1
     type: current
+    category: current
     question: "What Python version does payments-api run in prod?"
     expected_value: "3.12.4"
+    key: "payments-api/runs_python/prod"
   - id: q2
     type: current
+    category: context
     # No entity named: the parser must infer context staging and predicate runs_python.
     question: "What Python does staging run?"
     expected_value: "3.13"
+    key: "payments-api/runs_python/staging"
   - id: q3
     type: as_of
+    category: as-of
     question: "What Python did payments-api prod run on 17 Feb 2026?"
     as_of: "2026-02-17"
     expected_value: "3.11"
+    key: "payments-api/runs_python/prod"
   - id: q4
     type: as_of
+    category: as-of
     # The split copy that starts 2026-02-20, not the original 3.10 of January.
     question: "What Python did payments-api prod run on 25 Feb 2026?"
     as_of: "2026-02-25"
     expected_value: "3.10"
+    key: "payments-api/runs_python/prod"
   - id: q5
     type: current
+    category: conflict
     # The rejected 15 must never be returned.
     question: "What Postgres version does payments-api run in prod?"
     expected_value: "16"
+    key: "payments-api/runs_postgres/prod"
   - id: q6
     type: current
+    category: dependency
     # The top fact must carry the needs_review flag.
     question: "Is foo still verified on payments-api prod?"
     expected_value: "foo"
+    expected_caveat: needs_review
+    key: "payments-api/verified_compatible/prod"
+  - id: q7
+    type: as_of
+    category: as-of
+    question: "What Python did payments-api prod run on 1 Feb 2026?"
+    as_of: "2026-02-01"
+    expected_value: "3.10"
+    key: "payments-api/runs_python/prod"
+  - id: q8
+    type: as_of
+    category: conflict
+    # The intern's 3.10 claim of that day was rejected.
+    question: "What Python did payments-api prod run on 10 Mar 2026?"
+    as_of: "2026-03-10"
+    expected_value: "3.12.4"
+    key: "payments-api/runs_python/prod"
+  - id: q9
+    type: as_of
+    category: conflict
+    # The rejected 15 must not come back, even at the date it was claimed.
+    question: "What Postgres did payments-api prod run on 25 Mar 2026?"
+    as_of: "2026-03-25"
+    expected_value: "16"
+    key: "payments-api/runs_postgres/prod"
+  - id: q10
+    type: as_of
+    category: context
+    question: "What Python does payments-api run in staging on 10 Mar 2026?"
+    as_of: "2026-03-10"
+    expected_value: "3.13"
+    key: "payments-api/runs_python/staging"
+  - id: q11
+    type: current
+    category: current
+    question: "What Postgres version does payments-api run?"
+    expected_value: "16"
+    key: "payments-api/runs_postgres/prod"
+  - id: q12
+    type: as_of
+    category: as-of
+    question: "What Python did payments-api prod run on 5 Jan 2026?"
+    as_of: "2026-01-05"
+    expected_value: "3.10"
+    key: "payments-api/runs_python/prod"
+  - id: q13
+    type: as_of
+    category: as-of
+    # The split copy's first day.
+    question: "What Python did payments-api prod run on 20 Feb 2026?"
+    as_of: "2026-02-20"
+    expected_value: "3.10"
+    key: "payments-api/runs_python/prod"
+  - id: q14
+    type: current
+    category: context
+    # No context named: the prod value leads.
+    question: "What Python does payments-api run?"
+    expected_value: "3.12.4"
+    key: "payments-api/runs_python/prod"
+  - id: q15
+    type: as_of
+    category: dependency
+    question: "Is foo verified on payments-api prod as of 25 Jan 2026?"
+    as_of: "2026-01-25"
+    expected_value: "foo"
+    key: "payments-api/verified_compatible/prod"
+  - id: q16
+    type: as_of
+    category: dependency
+    # Nothing was recorded yet: the right answer is no answer.
+    question: "What is verified compatible with payments-api prod on 10 Jan 2026?"
+    as_of: "2026-01-10"
+    expected_value: null
+    key: "payments-api/verified_compatible/prod"

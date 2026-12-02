@@ -1013,7 +1013,61 @@ EVAL-REPORT-WRITTEN:
   kind: rule
   given: "the seed question set"
   when: "harness runs with fakes"
-  then: "eval/report.md has MemoryMesh and baseline columns"
+  then: "eval/results.md has MemoryMesh and Baseline columns and a totals line per category"
+EVAL-FAIR-BASELINE-SHARED-CONFIG:
+  task: "4.3"
+  kind: rule
+  given: "the baseline and MemoryMesh runners built from one EvalConfig object"
+  when: "config.top_k, system prompt or prompt builder change, or both retrieve"
+  then: "both follow the same config object: same client, embedder, model, prompt and top_k; only the memory layer differs"
+EVAL-ERRORED-RETRIED-NOT-WRONG:
+  task: "4.3"
+  kind: rule
+  given: "a question whose LLM call fails (also when a fallback absorbs the failure)"
+  when: "the eval runs"
+  then: "it is recorded errored, retried once at the end, never crashes the run and is never counted as wrong"
+EVAL-REPRODUCIBLE-FROM-CACHE:
+  task: "4.3"
+  kind: integration
+  given: "a finished run and its cache file"
+  when: "the run is repeated with a new client on the same cache"
+  then: "0 transport calls and identical scores and results.md"
+EVAL-RESULTS-FILE:
+  task: "4.3"
+  kind: rule
+  given: "an eval result"
+  when: "results.md is rendered"
+  then: "per-question table with the exact columns, a totals line per category, an overall line"
+EVAL-SCORING-NULL-EXPECTED:
+  task: "4.3"
+  kind: edge
+  given: "a question whose expected_value is null"
+  when: "scored"
+  then: "passes only when the system answered null"
+EVAL-TOTALS-EXCLUDE-ERRORED:
+  task: "4.3"
+  kind: edge
+  given: "results with errored questions"
+  when: "totals are computed"
+  then: "accuracy denominators are total minus errored; errored is reported separately"
+EVAL-QUESTIONS-VALID:
+  task: "4.3"
+  kind: rule
+  given: "eval/questions/seed_questions.yaml"
+  when: "validated"
+  then: "ids unique, all five categories present, keys well-formed, expected values consistent with seed/expected.yaml"
+EVAL-BASELINE-RETRIEVAL:
+  task: "4.3"
+  kind: rule
+  given: "episodes and a question"
+  when: "the baseline retrieves"
+  then: "top-k episodes by cosine, each shown with source, trust and date, no time filtering"
+EVAL-CACHE-COPY-OF-SEED:
+  task: "4.3"
+  kind: edge
+  given: "recorded ingest and no cache file yet"
+  when: "the cache is prepared"
+  then: "it starts as a copy of seed/llm_cache.jsonl; the seed recording is never modified"
 GEN-DETERMINISTIC:
   task: "4.4"
   kind: rule
