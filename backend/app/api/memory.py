@@ -73,6 +73,7 @@ async def resolve(body: ResolveIn, request: Request) -> dict[str, Any]:
         rec = Recorder()  # fresh per attempt: the driver may retry this function
         result = await tx.run(queries.GET_FACT_KEY, id=body.winner_fact_id)
         row = await result.single()
+        # An unknown fact never reaches the empty key: resolve_human raises LookupError first.
         key = (row["entity_id"], row["predicate"], row["context"]) if row else ("", "", "")
         before = await chain_edges(tx, *key)
         done = await resolve_human(

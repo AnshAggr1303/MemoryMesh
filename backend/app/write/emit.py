@@ -108,6 +108,7 @@ class Recorder:
             if i == 0:
                 edges += self._links
             events += [("edge.created", _edge(e)) for e in dict.fromkeys(edges)]
+            # Same-key assumption: every SUPERSEDES edge links facts of one (entity, predicate, context).
             if i == last:  # the chain was rebuilt once, for the whole transaction
                 events += [("edge.removed", _edge(e)) for e in sorted(chain_before - after)]
                 events += [("edge.created", _edge(e)) for e in sorted(after - chain_before)]
