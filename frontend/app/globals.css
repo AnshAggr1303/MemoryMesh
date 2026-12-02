@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+/* Tokens from docs/ui/README.md */
+@theme {
+  --color-canvas: #f6f4ee;
+  --color-surface: #ffffff;
+  --color-ring-soft: #e3dfd5;
+  --color-ink: #1c1b18;
+  --color-muted: #6b6860;
+  --color-current: #2b59c3;
+  --color-staging: #2e8a63;
+  --color-review: #e0a526;
+  --color-past: #b5b0a4;
+  --color-rejected: #c9707f;
+  --color-backfill: #5e44a8;
+  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-size: 13px;
+}
+
+.dot-grid {
+  background-image: radial-gradient(#e2ded3 1px, transparent 1px);
+  background-size: 22px 22px;
+}
