@@ -298,9 +298,26 @@ def test_history_matches_the_entity_by_its_normalised_name(api: TestClient) -> N
 
 
 @pytest.mark.integration
-@pytest.mark.case("API-HISTORY-CONTEXT-FILTER")
-def test_history_of_an_unknown_entity_is_an_empty_list_not_an_error(api: TestClient) -> None:
-    assert _history(api, entity="no-such-service") == []
+@pytest.mark.case("API-HISTORY-UNKNOWN-ENTITY-404")
+def test_history_of_an_unknown_entity_is_404_not_an_empty_list(api: TestClient) -> None:
+    r = api.get("/memory/history", params={**PRED, "entity": "no-such-service"})
+    assert r.status_code == 404, "a typo in the entity must not look like 'no history'"
+    assert "no-such-service" in r.text
+
+
+@pytest.mark.integration
+@pytest.mark.case("API-HISTORY-UNKNOWN-ENTITY-404")
+def test_history_of_a_known_entity_with_no_such_fact_is_still_an_empty_list(
+    api: TestClient,
+) -> None:
+    r = api.get("/memory/history", params={"entity": "payments-api", "predicate": "owner_team"})
+    assert r.status_code == 200 and r.json() == [], "the entity exists; it just has no such fact"
+
+
+@pytest.mark.integration
+@pytest.mark.case("API-HISTORY-UNKNOWN-ENTITY-404")
+def test_history_finds_an_entity_by_alias_after_normalising_the_name(api: TestClient) -> None:
+    assert _history(api, entity="  PAYMENTS-API  ", context="prod"), "same normalising as before"
 
 
 # ---------- API-EXPLAIN-COMPLETE / API-EXPLAIN-UNKNOWN-404 ----------

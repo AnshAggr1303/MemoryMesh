@@ -980,8 +980,14 @@ API-HISTORY-CONTEXT-FILTER:
   task: "4.2"
   kind: api
   given: "the golden graph"
-  when: "GET /memory/history with and without context, and for an unknown entity"
-  then: "only the asked context is returned; an unknown entity gives an empty list"
+  when: "GET /memory/history with and without context"
+  then: "only the asked context is returned"
+API-HISTORY-UNKNOWN-ENTITY-404:
+  task: "4.2"
+  kind: api
+  given: "the golden graph"
+  when: "GET /memory/history for an entity that does not exist, and for a known entity with no fact of that predicate"
+  then: "404 for the unknown entity (a typo must not look like no history); 200 with an empty list for the known one"
 ANS-Q1-CITED-ANSWER:
   task: "4.2"
   kind: integration
