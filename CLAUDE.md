@@ -11,6 +11,8 @@ Solo build, 1–6 Dec 2026. Submission 6 Dec.
 - `tasks/tasks.yaml` lists every task, its done-when check and its test cases.
 - `tests/cases.yaml` is the catalog of named test cases (IDs like `ENG-R6-REJECT-WEAK-LATER-CLAIM`).
 
+UI tasks follow `docs/ui`; MCP, scoping and auth follow `docs/PLAN.md`.
+
 ## Golden rules
 
 1. **The LLM never makes a decision.** `engine.py`, `timeline.py`, `confidence.py`,
@@ -61,3 +63,9 @@ Tasks labelled `risk:high` stop before merge so the human reads the PR.
 - The task's done-when check was run, and its output is pasted in the PR.
 - The PR has an **Explain-back** section: 3–6 bullets on what changed and *why*,
   written so the author can defend it to a judge.
+
+# Compact instructions
+
+When compacting, keep: the current task id, issue and PR numbers, the branch, failing test
+names with the last error, decisions made in this task, and what is left of done-when.
+Drop: full logs, contents of committed files, finished tasks.

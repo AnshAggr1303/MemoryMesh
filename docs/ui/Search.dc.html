@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MemoryMesh — Ask</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EE}
+a{color:#2B59C3}a:hover{color:#1E3F8F}
+button,input{font:inherit}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.nd .tip{opacity:0;pointer-events:none}
+.sg:hover{background:#F6F4EE}
+</style>
+</helmet>
+<div style="position: relative; width: 1440px; height: 900px; overflow: hidden; font-family: Geist, system-ui, sans-serif; font-size: 13px; color: #1C1B18">
+<div style="position: absolute; inset: 0; filter: blur(1.5px)" aria-hidden="true"><dc-import name="Main" hint-size="1440px,900px"></dc-import></div>
+<div style="position: absolute; inset: 0; background: rgba(28,27,24,0.28)"></div>
+
+<div role="dialog" aria-label="Ask memory" style="position: absolute; left: 50%; top: 14px; transform: translateX(-50%); width: 620px; background: #FFFFFF; border-radius: 18px; box-shadow: 0 0 0 1px rgba(28,27,24,0.08), 0 28px 70px rgba(28,27,24,0.28); overflow: hidden">
+<div style="display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 18px; border-bottom: 1px solid #ECE9E1">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6B6860" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg>
+<label for="q" style="position: absolute; width: 1px; height: 1px; overflow: hidden">Question</label>
+<input id="q" value="{{q}}" placeholder="Ask anything about payments-api" style="flex-grow: 1; border: 0; outline: 0; font-size: 16px; color: #1C1B18; background: transparent">
+<sc-if value="{{answered}}" hint-placeholder-val="{{ true }}"><button onClick="{{reset}}" aria-label="Clear" style="width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#6B6860" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></sc-if>
+<span class="mono" style="font-size: 11px; color: #6B6860; padding: 2px 6px; border: 1px solid #E3DFD5; border-radius: 4px">esc</span>
+</div>
+
+<sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+<div style="padding: 10px 8px 12px">
+<span style="display: block; padding: 6px 12px; font-size: 11.5px; color: #8E8A80">Try</span>
+<sc-for list="{{suggest}}" as="s" hint-placeholder-count="4">
+<button class="sg" onClick="{{s.go}}" style="width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; cursor: pointer; color: #1C1B18">
+<span style="width: 26px; height: 26px; border-radius: 8px; background: #F6F4EE; display: flex; align-items: center; justify-content: center"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#4A4740" stroke-width="2" aria-hidden="true"><path d="{{s.icon}}"/></svg></span>
+<span style="flex-grow: 1; font-size: 14px">{{s.text}}</span>
+<span style="font-size: 11.5px; color: #8E8A80">{{s.kind}}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{answered}}" hint-placeholder-val="{{ true }}">
+<div style="padding: 20px 22px 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: baseline; gap: 18px">
+<sc-for list="{{a.values}}" as="v" hint-placeholder-count="2">
+<span style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 11.5px; color: {{v.c}}">{{v.ctx}}</span>
+<span class="mono" style="font-size: {{v.size}}px; font-weight: 600; letter-spacing: -0.02em; color: {{v.ink}}">{{v.val}}</span>
+</span>
+</sc-for>
+</div>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #2E2C27">{{a.text}}</p>
+<sc-if value="{{a.flag}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 10px; background: #FBF3DC; color: #5A4100; font-size: 13px"><span style="width: 7px; height: 7px; border-radius: 50%; background: #E0A526; flex-shrink: 0"></span>{{a.flagText}}</div>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px">
+<sc-for list="{{a.cites}}" as="c" hint-placeholder-count="2"><span class="mono" style="font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #F6F4EE; color: #4A4740">{{c}}</span></sc-for>
+</div>
+<sc-if value="{{compare}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<div style="border-radius: 12px; padding: 12px 14px; box-shadow: 0 0 0 1.5px #2B59C3; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 11.5px; color: #2B59C3; font-weight: 500">With MemoryMesh</span><span class="mono" style="font-size: 15px; font-weight: 600">{{a.mm}}</span></div>
+<div style="border-radius: 12px; padding: 12px 14px; box-shadow: 0 0 0 1px #E3DFD5; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 11.5px; color: #6B6860; font-weight: 500">RAG with dates</span><span class="mono" style="font-size: 15px; color: #6B6860">[live baseline answer]</span></div>
+</div>
+</sc-if>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 14px 10px 22px; border-top: 1px solid #ECE9E1; background: #FBFAF6">
+<a href="Open.dc.html" style="font-size: 13px; font-weight: 500; text-decoration: none">Why? →</a>
+<div style="flex-grow: 1"></div>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #4A4740; cursor: pointer"><input type="checkbox" checked="{{compare}}" onChange="{{toggleCompare}}" style="accent-color: #1C1B18; width: 15px; height: 15px">Compare with RAG</label>
+</div>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"start":{"editor":"enum","options":["empty","answered"],"default":"empty"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { ask: (props.start ?? 'empty') === 'answered' ? 'now' : null, compare: false }; }
+  renderVals() {
+    const A = {
+      now: { q: 'What Python does payments-api run?', values: [{ ctx: 'prod', val: '3.12.4', size: 36, c: '#2B59C3', ink: '#1C1B18' }, { ctx: 'staging', val: '3.13', size: 22, c: '#2E8A63', ink: '#4A4740' }],
+        text: 'Production runs 3.12.4 since Mar 12. Staging runs 3.13.', cites: ['deploy_log · Mar 12', 'health_check · Mar 5'], mm: '3.12.4 (prod)' },
+      feb: { q: 'What Python was it on Feb 17?', values: [{ ctx: 'prod · Feb 17', val: '3.11', size: 36, c: '#5E44A8', ink: '#1C1B18' }],
+        text: 'On Feb 17, prod was on 3.11 — a short stretch from Feb 15 to 20 that memory only learned about on Apr 2.', cites: ['email · Apr 2'], mm: '3.11' },
+      foo: { q: 'Is foo still verified?', values: [{ ctx: 'foo compatible', val: 'needs review', size: 24, c: '#8A6400', ink: '#1C1B18' }],
+        text: 'It was verified on Python 3.10, but prod moved to 3.12 on Mar 2. It hasn’t been re-checked since.', flag: true, flagText: 'Flag set by the graph, not the model.', cites: ['qa_note · Jan 20', 'deploy_log · Mar 2'], mm: 'needs review' },
+      pg: { q: 'Which Postgres does it use?', values: [{ ctx: 'prod', val: '16', size: 36, c: '#2B59C3', ink: '#1C1B18' }],
+        text: 'Postgres 16. Two sources disagreed on Mar 20; a deploy log settled it on Mar 22.', cites: ['deploy_log · Mar 22'], mm: '16' }
+    };
+    const go = (k) => () => this.setState({ ask: k });
+    const S = [['now', 'What Python does payments-api run?', 'current', 'M12 8v4l3 2M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18'],
+      ['feb', 'What Python was it on Feb 17?', 'time travel', 'M4 12a8 8 0 1 0 3-6.2M4 4v4h4'],
+      ['foo', 'Is foo still verified?', 'dependency', 'M12 3l9.5 17h-19zM12 10v4'],
+      ['pg', 'Which Postgres does it use?', 'conflict', 'M7 7h10M7 12h10M7 17h6']];
+    const suggest = S.map(([k, text, kind, icon]) => ({ text, kind, icon, go: go(k) }));
+    const a = this.state.ask ? { flag: false, flagText: '', ...A[this.state.ask] } : null;
+    return {
+      suggest, a: a || { values: [], cites: [] }, q: a ? a.q : '', empty: !a, answered: !!a, compare: this.state.compare,
+      reset: () => this.setState({ ask: null }), toggleCompare: () => this.setState({ compare: !this.state.compare })
+    };
+  }
+}
+</script>
+</body>
+</html>

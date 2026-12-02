@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MemoryMesh — Timeline</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EE}
+a{color:#2B59C3}a:hover{color:#1E3F8F}
+button,input,select,textarea{font:inherit}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.hv .tip{opacity:0;pointer-events:none;transition:opacity .15s}
+.hv:hover .tip{opacity:1}
+</style>
+</helmet>
+<div style="position: relative; min-height: 900px; background: #F6F4EE; color: #1C1B18; font-family: Geist, system-ui, sans-serif; font-size: 13px">
+<a href="Main.dc.html" style="position: absolute; left: 20px; top: 18px; display: flex; align-items: center; gap: 10px; color: #1C1B18; text-decoration: none; z-index: 2">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1B18" stroke-width="1.6" aria-hidden="true"><circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="17.5" r="2.4"/><path d="M8.2 8.4l2.6 6.8M15.8 8.4l-2.6 6.8M8.4 7h7.2"/></svg>
+<span style="font-weight: 600; font-size: 17px; letter-spacing: -0.01em">MemoryMesh</span>
+</a>
+<label style="position: absolute; left: 50%; top: 16px; transform: translateX(-50%); width: 440px; height: 42px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #FFFFFF; border-radius: 999px; box-shadow: 0 0 0 1px #E3DFD5, 0 6px 20px rgba(28,27,24,0.06); z-index: 2">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6860" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg>
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Ask memory</span>
+<input placeholder="Ask anything about payments-api" style="flex-grow: 1; border: 0; outline: 0; background: transparent; font-size: 14px; color: #1C1B18">
+<span class="mono" style="font-size: 11px; color: #6B6860">⌘K</span>
+</label>
+<div role="group" aria-label="Memory scope" style="position: absolute; right: 20px; top: 20px; display: flex; height: 34px; padding: 3px; box-sizing: border-box; background: #FFFFFF; border-radius: 999px; box-shadow: 0 0 0 1px #E3DFD5; z-index: 2">
+<button style="border: 0; border-radius: 999px; padding: 0 12px; background: transparent; color: #6B6860; font-size: 12px">Session</button>
+<button aria-pressed="true" style="border: 0; border-radius: 999px; padding: 0 12px; background: #1C1B18; color: #FBFAF6; font-size: 12px; font-weight: 500">User</button>
+<button style="border: 0; border-radius: 999px; padding: 0 12px; background: transparent; color: #6B6860; font-size: 12px">Org</button>
+</div>
+<nav aria-label="Pages" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 4px; background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E3DFD5; z-index: 2">
+<a href="Episodes.dc.html" aria-label="Episodes" style="width: 40px; height: 40px; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C1B18" stroke-width="1.7" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></a>
+<a href="Timeline.dc.html" aria-label="Timeline" aria-current="page" style="width: 40px; height: 40px; border-radius: 8px; background: #1C1B18; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FBFAF6" stroke-width="1.7" aria-hidden="true"><path d="M4 7h9M8 12h12M4 17h7"/></svg></a>
+<a href="Eval.dc.html" aria-label="Evaluation" style="width: 40px; height: 40px; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C1B18" stroke-width="1.7" aria-hidden="true"><path d="M5 19V11M12 19V5M19 19v-6"/></svg></a>
+</nav>
+<main style="max-width: 1120px; margin: 0 auto; padding: 96px 80px 48px 96px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; align-items: flex-end; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em">Timeline</h1>
+<p style="margin: 0; color: #6B6860">What was true about payments-api, and when.</p>
+</div>
+<div style="flex-grow: 1"></div>
+<div role="group" aria-label="Time" style="display: flex; height: 32px; padding: 3px; box-sizing: border-box; background: #FFFFFF; border-radius: 999px; box-shadow: 0 0 0 1px #E3DFD5">
+<button onClick="{{showValid}}" style="border: 0; border-radius: 999px; padding: 0 12px; background: {{vBg}}; color: {{vFg}}; font-size: 12px; cursor: pointer">When true</button>
+<button onClick="{{showLearned}}" style="border: 0; border-radius: 999px; padding: 0 12px; background: {{lBg}}; color: {{lFg}}; font-size: 12px; cursor: pointer">When learned</button>
+</div>
+</div>
+
+<div style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 0 0 1px #E3DFD5; padding: 20px 24px 28px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: grid; grid-template-columns: 150px minmax(0, 1fr)">
+<span></span>
+<div class="mono" style="position: relative; height: 22px; font-size: 11px; color: #8E8A80">
+<sc-for list="{{months}}" as="m" hint-placeholder-count="4"><span style="position: absolute; left: {{m.x}}%">{{m.label}}</span></sc-for>
+</div>
+</div>
+<sc-for list="{{lanes}}" as="lane" hint-placeholder-count="4">
+<div style="display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; height: 56px">
+<span style="font-size: 13px; color: #4A4740">{{lane.name}}</span>
+<div style="position: relative; height: 56px; background-image: linear-gradient(90deg, #F0EDE5 1px, transparent 1px); background-size: 25% 100%">
+<sc-for list="{{lane.bars}}" as="b" hint-placeholder-count="3">
+<div class="hv" style="position: absolute; top: 14px; height: 28px; left: {{b.x}}%; width: {{b.w}}%; box-sizing: border-box; padding: 0 1px">
+<div style="height: 100%; border-radius: 6px; background: {{b.bg}}; display: flex; align-items: center; padding: 0 8px; overflow: hidden">
+<span class="mono" style="font-size: 12px; font-weight: 500; color: {{b.fg}}; white-space: nowrap">{{b.label}}</span>
+</div>
+<span class="tip mono" style="position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); background: #1C1B18; color: #FBFAF6; border-radius: 6px; padding: 5px 8px; font-size: 11px; white-space: nowrap">{{b.tip}}</span>
+</div>
+</sc-for>
+<sc-for list="{{lane.marks}}" as="k" hint-placeholder-count="1">
+<span class="hv" style="position: absolute; top: 22px; left: {{k.x}}%; transform: translateX(-50%)">
+<span style="display: block; width: 10px; height: 10px; transform: rotate(45deg); background: #FFFFFF; border: 1.5px solid {{k.c}}"></span>
+<span class="tip mono" style="position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); background: #1C1B18; color: #FBFAF6; border-radius: 6px; padding: 5px 8px; font-size: 11px; white-space: nowrap">{{k.tip}}</span>
+</span>
+</sc-for>
+</div>
+</div>
+</sc-for>
+<div style="display: grid; grid-template-columns: 150px minmax(0, 1fr); margin-top: 14px">
+<span style="font-size: 12px; color: #6B6860; align-self: center">As of</span>
+<div style="position: relative; height: 24px">
+<span style="position: absolute; left: 0; right: 0; top: 10px; height: 4px; border-radius: 2px; background: #ECE9E1"></span>
+<span style="position: absolute; left: 0; width: {{cursor}}%; top: 10px; height: 4px; border-radius: 2px; background: #1C1B18"></span>
+<span class="mono" style="position: absolute; left: {{cursor}}%; top: 0; transform: translateX(-50%); height: 24px; padding: 0 10px; border-radius: 999px; background: #1C1B18; color: #FBFAF6; font-size: 11px; display: flex; align-items: center; white-space: nowrap">Feb 17 · Python 3.11</span>
+</div>
+</div>
+</div>
+<p style="margin: 0; font-size: 12px; color: #6B6860">Hover a bar for details · ◇ is a claim memory refused</p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { mode: 'valid' }; }
+  renderVals() {
+    const END = 106, p = (d) => +(d / END * 100).toFixed(2);
+    const K = { cur: ['#DCE6FA', '#1E4FB8'], past: ['#EFEDE7', '#5F5C54'], stg: ['#DDF0E6', '#22704F'], rev: ['#F8EBC4', '#6E5000'], back: ['#ECE7F8', '#5E44A8'], dis: ['#FBE3CF', '#9A4407'] };
+    const bar = (a, b, label, k, tip) => ({ x: p(a), w: p(b - a), label, tip, bg: K[k][0], fg: K[k][1] });
+    const valid = [
+      { name: 'Python · prod', bars: [bar(5, 46, '3.10', 'past', '3.10 · Jan 5 – Feb 15'), bar(46, 51, '3.11', 'back', '3.11 · Feb 15–20 · told on Apr 2'), bar(51, 61, '3.10', 'past', '3.10 · Feb 20 – Mar 2'), bar(61, 71, '3.12', 'past', '3.12 · refined Mar 12'), bar(71, END, '3.12.4', 'cur', '3.12.4 · current · 0.9995')], marks: [{ x: p(69), c: '#A3324A', tip: '“still 3.10” · rejected Mar 10' }] },
+      { name: 'Python · staging', bars: [bar(64, END, '3.13', 'stg', '3.13 · since Mar 5')], marks: [] },
+      { name: 'Postgres', bars: [bar(79, 81, '', 'dis', 'disputed 15 vs 16 · Mar 20–22'), bar(81, END, '16', 'cur', '16 · current · 0.995')], marks: [{ x: p(79), c: '#A3324A', tip: '15 · rejected Mar 22' }] },
+      { name: 'foo compatible', bars: [bar(20, 61, 'yes', 'past', 'verified on Python 3.10'), bar(61, END, 'needs review', 'rev', 'Python changed Mar 2 · 0.40')], marks: [] }
+    ];
+    const learned = valid.map((l) => ({ ...l, marks: [], bars: l.bars.map((b) => ({ ...b })) }));
+    learned[0].bars = [bar(5, 61, '3.10', 'past', 'learned Jan 5'), bar(61, 71, '3.12', 'past', 'learned Mar 2'), bar(71, 92, '3.12.4', 'cur', 'learned Mar 12'), bar(92, END, '+ 3.11 in Feb', 'back', 'learned Apr 2 — rewrote February')];
+    const v = this.state.mode === 'valid';
+    const months = [['Jan', 0], ['Feb', 31], ['Mar', 59], ['Apr', 90]].map(([label, d]) => ({ label, x: p(d) }));
+    return {
+      lanes: v ? valid : learned, months, cursor: p(48),
+      vBg: v ? '#1C1B18' : 'transparent', vFg: v ? '#FBFAF6' : '#6B6860', lBg: v ? 'transparent' : '#1C1B18', lFg: v ? '#6B6860' : '#FBFAF6',
+      showValid: () => this.setState({ mode: 'valid' }), showLearned: () => this.setState({ mode: 'learned' })
+    };
+  }
+}
+</script>
+</body>
+</html>

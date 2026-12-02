@@ -1764,3 +1764,259 @@ EXT-SAMPLING-REPORT-HONEST:
   given: "a sampling report"
   when: "it is rendered"
   then: "it says the counts are indicative, not estimates, for so few samples; the error warning names every kind of LLM error (rate limit, outage, unusable answer) so a model failure is not blamed on the service; and backticks or newlines in episode text or problem lines cannot break the table or the code spans"
+
+# ===================== Plan v2 (decided 2 Dec) =====================
+
+# ---------- 7.1 entity guard ----------
+READ-ENTITY-GUARD-UNKNOWN:
+  task: "7.1"
+  kind: edge
+  given: "the graph knows payments-api only"
+  when: "asking 'what Python does billing-api run?'"
+  then: "answer says there is no information about billing-api; no citation; no payments-api value"
+READ-ENTITY-GUARD-MISMATCH:
+  task: "7.1"
+  kind: regression
+  given: "retrieval's top fact belongs to a different entity than the one asked"
+  when: "the answer is built"
+  then: "that fact is not used; answer is null with 'no information'"
+READ-ENTITY-GUARD-NULL-QUESTIONS:
+  task: "7.1"
+  kind: regression
+  given: "generated-world questions whose truth is null (the 15/16 dev-seed misses)"
+  when: "MemoryMesh answers them"
+  then: "every one answers null"
+
+# ---------- 7.2 dependency phrasing ----------
+EVAL-DEP-PHRASING-SCORABLE:
+  task: "7.2"
+  kind: regression
+  given: "a generated dependency question"
+  when: "a correct answer is scored"
+  then: "it scores correct (question and scorer agree on what is asked)"
+EVAL-DEP-SAME-FOR-BOTH:
+  task: "7.2"
+  kind: rule
+  given: "one dependency question"
+  when: "asked to MemoryMesh and to the baseline"
+  then: "both get identical question text and the same scorer"
+
+# ---------- 7.3 local embedder ----------
+EMB-PROVIDER-SWITCH:
+  task: "7.3"
+  kind: rule
+  given: "EMBED_PROVIDER=local, then EMBED_PROVIDER=gemini (fake transport)"
+  when: "the embedder is built"
+  then: "the matching implementation is used; an unknown value fails at startup"
+EMB-LOCAL-768-NORMALISED:
+  task: "7.3"
+  kind: rule
+  given: "the local embedder"
+  when: "embedding any text"
+  then: "a 768-float vector with L2 norm 1 (±1e-6)"
+EMB-QUERY-DOC-PROMPTS:
+  task: "7.3"
+  kind: rule
+  given: "the local embedder"
+  when: "embedding a question vs a fact"
+  then: "query prompt is used for questions and document prompt for facts/entities"
+EMB-OFFLINE-NO-NETWORK:
+  task: "7.3"
+  kind: integration
+  given: "weights cached locally and network disabled"
+  when: "ingesting and asking"
+  then: "everything works; zero embedding API calls"
+EMB-ENTITY-THRESHOLD-CHECKED:
+  task: "7.3"
+  kind: regression
+  given: "the entity-resolution fixtures (same-name variants and different services)"
+  when: "matched with the local embedder at ENTITY_MATCH from config"
+  then: "variants merge and different services do not"
+EMB-BASELINE-SAME-EMBEDDER:
+  task: "7.3"
+  kind: rule
+  given: "the eval baseline"
+  when: "it is constructed"
+  then: "it uses the same embedder object/config as MemoryMesh"
+
+# ---------- 7.4 scoping ----------
+SCOPE-ISOLATION:
+  task: "7.4"
+  kind: integration
+  given: "workspaces A and B with the same entity and predicate"
+  when: "asking in A"
+  then: "only A's facts and episodes are ever returned"
+SCOPE-QUERY-FILTER-ENFORCED:
+  task: "7.4"
+  kind: regression
+  given: "every Cypher query in the repository layer"
+  when: "the guard test inspects them"
+  then: "each one filters on workspace_id; a query without it fails the test"
+SCOPE-USER-NO-OVERRIDE-WORKSPACE:
+  task: "7.4"
+  kind: rule
+  given: "workspace fact python=3.12.4 and a user claim python=3.10"
+  when: "the user claim is ingested"
+  then: "workspace fact unchanged; user fact stored at user scope (no supersede, no reject across scopes)"
+SCOPE-USER-SEES-WORKSPACE:
+  task: "7.4"
+  kind: api
+  given: "a user fact and a workspace fact for the same key"
+  when: "ask with scope=user"
+  then: "both are returned, each labelled with its scope"
+SCOPE-SESSION-FILTER:
+  task: "7.4"
+  kind: api
+  given: "facts learned in sessions S1 and S2"
+  when: "ask with scope=session, session_id=S1"
+  then: "only facts with provenance in S1"
+SCOPE-DELETE-USER:
+  task: "7.4"
+  kind: integration
+  given: "user U with user-scope facts and episodes, and a workspace fact U corroborated"
+  when: "deleting user U"
+  then: "U's user facts and episodes are gone; the workspace fact stays with its other sources"
+SCOPE-DEFAULTS-UNCHANGED:
+  task: "7.4"
+  kind: golden
+  given: "the seed replay with default scope settings"
+  when: "replayed"
+  then: "final facts are byte-identical to the golden file"
+
+# ---------- 7.5 auth ----------
+AUTH-MISSING-KEY-401:
+  task: "7.5"
+  kind: api
+  given: "no X-API-Key header"
+  when: "calling any endpoint except /admin/health"
+  then: "401"
+AUTH-WRONG-KEY-401:
+  task: "7.5"
+  kind: api
+  given: "an unknown key"
+  when: "calling /memory/ask"
+  then: "401"
+AUTH-KEY-PICKS-WORKSPACE:
+  task: "7.5"
+  kind: api
+  given: "key K mapped to workspace A, and a request body claiming workspace B"
+  when: "calling with key K"
+  then: "the request runs in workspace A"
+AUTH-HEALTH-OPEN:
+  task: "7.5"
+  kind: api
+  given: "no key"
+  when: "GET /admin/health"
+  then: "200"
+AUTH-KEY-NOT-LOGGED:
+  task: "7.5"
+  kind: regression
+  given: "a request with a key"
+  when: "logs are captured"
+  then: "the key value never appears"
+
+# ---------- 7.6 eval freeze ----------
+EVAL-FROZEN-SHA-IN-REPORT:
+  task: "7.6"
+  kind: rule
+  given: "a multi-seed run"
+  when: "the report is written"
+  then: "its header records commit SHA, LLM model and embedder"
+EVAL-HELDOUT-SEPARATE:
+  task: "7.6"
+  kind: rule
+  given: "dev and held-out seeds"
+  when: "the report is written"
+  then: "they are reported in separate sections; a seed in both lists is refused"
+
+# ---------- 8.6 baseline endpoint ----------
+API-BASELINE-ASK:
+  task: "8.6"
+  kind: api
+  given: "the seed replayed"
+  when: "POST /baseline/ask 'What Python does payments-api run?'"
+  then: "200 with the baseline's answer and the snippets it used"
+API-BASELINE-SAME-CONFIG:
+  task: "8.6"
+  kind: rule
+  given: "the /baseline/ask handler"
+  when: "it builds the baseline"
+  then: "it uses the same shared config object as the eval harness"
+
+# ---------- 8.7 eval JSON ----------
+EVAL-REPORT-JSON-SCHEMA:
+  task: "8.7"
+  kind: rule
+  given: "a multi-seed run"
+  when: "results_multiseed.json is written"
+  then: "it validates against the schema the UI reads (systems, seeds, categories, mean, spread, decision match)"
+
+# ---------- 8.8 MCP ----------
+MCP-TOOLS-LISTED:
+  task: "8.8"
+  kind: integration
+  given: "the MCP server started in-process"
+  when: "a client lists tools"
+  then: "remember, recall, history and why, each with a JSON schema"
+MCP-REMEMBER-CREATES-EPISODE:
+  task: "8.8"
+  kind: integration
+  given: "a connected client"
+  when: "remember('We moved payments-api to Python 3.13', source='ops_chat')"
+  then: "an episode is created and its decision is returned"
+MCP-RECALL-CITED:
+  task: "8.8"
+  kind: integration
+  given: "the seed replayed"
+  when: "recall('What Python does payments-api run?')"
+  then: "3.12.4 with at least one citation"
+MCP-SCOPE-FROM-CONFIG:
+  task: "8.8"
+  kind: rule
+  given: "server config with user_id U and session_id S"
+  when: "remember is called without ids"
+  then: "the episode carries U and S"
+MCP-WHY-RETURNS-TRAIL:
+  task: "8.8"
+  kind: integration
+  given: "the fact id of 3.12.4"
+  when: "why(fact_id)"
+  then: "the decision trail with rule ids in order"
+MCP-AUTH-REQUIRED:
+  task: "8.8"
+  kind: rule
+  given: "no API key configured"
+  when: "the server starts"
+  then: "it refuses to start with a clear error"
+
+# ---------- 9.2 end-to-end ----------
+E2E-REPLAY-GROWS-GRAPH:
+  task: "9.2"
+  kind: integration
+  given: "the compose stack with fakes"
+  when: "Replay seed is clicked"
+  then: "the graph shows Python 3.12.4 and Postgres 16 as current nodes"
+E2E-FACT-TRAIL:
+  task: "9.2"
+  kind: integration
+  given: "the replayed graph"
+  when: "clicking Python 3.12.4 and expanding the trail"
+  then: "the trail lists SUPERSEDE, REJECT and REFINE in order"
+E2E-TIME-TRAVEL:
+  task: "9.2"
+  kind: integration
+  given: "the replayed graph"
+  when: "the as-of slider is set to 2026-02-17"
+  then: "search answers 3.11"
+E2E-SEARCH-CITED:
+  task: "9.2"
+  kind: integration
+  given: "the replayed graph"
+  when: "asking 'What Python does payments-api run?' in the palette"
+  then: "3.12.4 with a source chip"
+E2E-COMPARE-RAG:
+  task: "9.2"
+  kind: integration
+  given: "an answered question"
+  when: "Compare with RAG is ticked"
+  then: "both answers are shown side by side"

@@ -5,6 +5,7 @@ Next = first task in tasks.yaml order whose issue is open and whose dependencies
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -43,12 +44,24 @@ def main() -> int:
     ).stdout
     state = {i["number"]: i["state"] for i in json.loads(out)}
 
+    # An issue whose PR waits for a human is not "ready": autopilot moves on.
+    prs = subprocess.run(
+        ["gh", "pr", "list", "--state", "open", "--label", "needs-human", "--limit", "100",
+         "--json", "body"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    waiting = {
+        int(n)
+        for pr in json.loads(prs)
+        for n in re.findall(r"(?:Closes|Fixes|Resolves)\s+#(\d+)", pr["body"] or "", re.I)
+    }
+
     def closed(task_id: str) -> bool:
         return state.get(issue_map.get(task_id, -1)) == "CLOSED"
 
     for t in tasks:
         num = issue_map.get(t["id"])
-        if num is None or state.get(num) != "OPEN":
+        if num is None or state.get(num) != "OPEN" or num in waiting:
             continue
         if all(closed(d) for d in t.get("depends_on", [])):
             print(num)
