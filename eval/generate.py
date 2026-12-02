@@ -138,6 +138,15 @@ def _assign_kinds(rng: random.Random, changes: list[Change]) -> None:
 def _plan_episodes(
     rng: random.Random, changes: list[Change], services: list[str], days: int
 ) -> tuple[list[Ep], dict[str, list[dict[str, Any]]]]:
+    """Episodes and the ground-truth intervals, with each plant's expected decision.
+
+    Labels follow the rule table (spec 1.1), three rules doing most of the work:
+    - R5: a change back to a value held as *rejected* (a stale plant, or the loser of a dispute)
+      from another source is a REVIVE, so such plants are avoided or labelled as revivals;
+    - R10 then R13: a same-day dispute stays open only if both sides are within RESOLVE_GAP, and a
+      later corroboration lifts the winner at least RESOLVE_GAP above the loser;
+    - R12: a late correction describes an interval inside a *closed* earlier interval.
+    """
     eps: list[Ep] = []
     truth: dict[str, list[dict[str, Any]]] = {}
     seq = 0
