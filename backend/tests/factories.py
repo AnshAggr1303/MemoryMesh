@@ -102,3 +102,15 @@ def episode_in(
         source_type=source_type,
         occurred_at=occurred_at or utc(2026, 1, 5),
     )
+
+
+def candidate(
+    fid: str = "f1",
+    entity_name: str = "payments-api",
+    sources: list[object] | None = None,
+    **fact_kw: object,
+) -> object:
+    """A read-path Candidate around fact(id=fid, ...). Imported lazily: app.read is task 4.1."""
+    from app.read.rank import Candidate
+
+    return Candidate(fact=fact(id=fid, **fact_kw), entity_name=entity_name, sources=sources or [])  # type: ignore[arg-type]

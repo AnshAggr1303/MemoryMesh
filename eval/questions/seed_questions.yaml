@@ -1,0 +1,33 @@
+# Seed questions for retrieval tests (task 4.1) and the eval harness (task 4.3 extends this file).
+# expected_value is the normalised value of the top fact; quoted so "3.10" stays a string.
+questions:
+  - id: q1
+    type: current
+    question: "What Python version does payments-api run in prod?"
+    expected_value: "3.12.4"
+  - id: q2
+    type: current
+    # No entity named: the parser must infer context staging and predicate runs_python.
+    question: "What Python does staging run?"
+    expected_value: "3.13"
+  - id: q3
+    type: as_of
+    question: "What Python did payments-api prod run on 17 Feb 2026?"
+    as_of: "2026-02-17"
+    expected_value: "3.11"
+  - id: q4
+    type: as_of
+    # The split copy that starts 2026-02-20, not the original 3.10 of January.
+    question: "What Python did payments-api prod run on 25 Feb 2026?"
+    as_of: "2026-02-25"
+    expected_value: "3.10"
+  - id: q5
+    type: current
+    # The rejected 15 must never be returned.
+    question: "What Postgres version does payments-api run in prod?"
+    expected_value: "16"
+  - id: q6
+    type: current
+    # The top fact must carry the needs_review flag.
+    question: "Is foo still verified on payments-api prod?"
+    expected_value: "foo"

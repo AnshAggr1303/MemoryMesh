@@ -706,6 +706,96 @@ READ-PARSER-FALLBACK:
   given: "the LLM parser fails"
   when: "'what was it on 17 Feb 2026?'"
   then: "regex fallback yields as_of 2026-02-17"
+READ-RRF-SINGLE-LIST-AND-EMPTY:
+  task: "4.1"
+  kind: edge
+  given: "one non-empty list, or no lists, or only empty lists"
+  when: "fused"
+  then: "a single list keeps its order and its top is 1.0; nothing to fuse gives an empty result"
+READ-RANK-SCORE-FORMULA:
+  task: "4.1"
+  kind: rule
+  given: "candidates with known r, confidence and decay"
+  when: "ranked"
+  then: "score = r * (0.5 + 0.5 * c_eff at as_of) * (0.9 if disputed); sorted by score, ties by later valid_from then id; flags disputed, needs_review and implicit_time are set"
+READ-EXPANSION-ONLY-NEEDS-NO-DIRECT-ID:
+  task: "4.1"
+  kind: edge
+  given: "candidates whose ids are absent from the fused r (even when r is empty)"
+  when: "ranked"
+  then: "they are kept, scored with r = 0.3; absence from r is what marks them as expansion"
+READ-STATUS-FILTER:
+  task: "4.1"
+  kind: rule
+  given: "valid facts that are current, disputed, rejected, refined and stale"
+  when: "searching, without and with include_stale"
+  then: "rejected and refined are never returned; stale only with include_stale; top_k truncates"
+READ-ASOF-BOUNDARY-EXCLUSIVE:
+  task: "4.1"
+  kind: edge
+  given: "a fact with valid_to = D and its successor with valid_from = D"
+  when: "as_of = D, and as_of = a fact's valid_from"
+  then: "at D only the successor; at a valid_from the fact is included (valid_to exclusive, valid_from inclusive)"
+READ-KNOWN-AT-FILTER:
+  task: "4.1"
+  kind: rule
+  given: "a fact recorded Mar 10 and a fact retracted Mar 20"
+  when: "known_at is before recorded_at, equal to it, and at or after retracted_at"
+  then: "hidden before recorded_at; visible at recorded_at; hidden from retracted_at on"
+READ-EXPLICIT-BEATS-PARSED:
+  task: "4.1"
+  kind: rule
+  given: "a question naming 17 Feb 2026 and prod, and a request with as_of and context set"
+  when: "searching"
+  then: "the request's as_of and context win; SearchResult.as_of and parsed carry the values actually used"
+READ-PARSER-LLM-OUTPUT-VALIDATED:
+  task: "4.1"
+  kind: edge
+  given: "an LLM parse with a predicate or context outside the registry, an unknown entity, an unparseable as_of or an unknown intent"
+  when: "parse_query validates it"
+  then: "predicate and context become None, unknown entities are dropped, as_of falls back to the regex, intent becomes value"
+READ-PARSER-FALLBACK-FIELDS:
+  task: "4.1"
+  kind: rule
+  given: "questions without the LLM"
+  when: "fallback_parse runs"
+  then: "known entities by case-insensitive substring, the predicate from its name parts (None if none or ambiguous), prod/staging/dev context, four date spellings and a bare month (15th, latest year not after today) as as_of, and the intent"
+READ-PARSER-LLM-SUCCESS:
+  task: "4.1"
+  kind: rule
+  given: "a client that answers with valid JSON"
+  when: "parse_query runs"
+  then: "its entities, predicate, intent, as_of and context are used as given"
+READ-FACT-EMBEDDED-AFTER-WRITE:
+  task: "4.1"
+  kind: integration
+  given: "an episode that creates a fact"
+  when: "the write commits"
+  then: "the fact node has a 768-dim embedding of its text; if the embedder raises, the episode is still done and the fact is just unembedded"
+READ-EMBED-FAILURE-STILL-FINDS-FACT:
+  task: "4.1"
+  kind: edge
+  given: "an embedder that raises at query time, or facts without embeddings"
+  when: "searching"
+  then: "the vector list is empty and the right top fact is still returned"
+READ-Q4-ASOF-SPLIT-COPY:
+  task: "4.1"
+  kind: integration
+  given: "the golden graph"
+  when: "'What Python did payments-api prod run on 25 Feb 2026?' as_of 2026-02-25"
+  then: "top fact 3.10 valid from 2026-02-20 (the split copy)"
+READ-Q5-REJECTED-HIDDEN:
+  task: "4.1"
+  kind: integration
+  given: "the golden graph"
+  when: "'What Postgres version does payments-api run in prod?'"
+  then: "top fact 16; the rejected 15 is never returned"
+READ-Q6-VERIFIED-FOO-NEEDS-REVIEW:
+  task: "4.1"
+  kind: integration
+  given: "the golden graph"
+  when: "'Is foo still verified on payments-api prod?'"
+  then: "top fact foo with the needs_review flag"
 ANS-CITATIONS-VALIDATED:
   task: "4.2"
   kind: rule
