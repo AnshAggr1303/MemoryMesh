@@ -75,12 +75,19 @@ def test_each_planted_kind_gets_its_types_and_rules(kind: str) -> None:
 
 
 def _rejected_values(w: Any, key: str, before: Any) -> set[str]:
-    """Values of earlier planted stale claims on the key: the rejected facts R5 can revive."""
-    return {
+    """Values the engine holds as rejected facts on the key before `before`: a stale plant
+    (REJECT R6) or the losing side of a same-day dispute (R13: the loser becomes rejected)."""
+    stale = {
         w.claim_of(i)["object"]
         for i in w.ids("stale_low_trust")
         if w.key_of(i) == key and w.order(i) < before
     }
+    losers = {
+        w.claim_of(i)["object"]
+        for i in w.ids("same_day_contradiction")
+        if w.labels[i]["rules"] == ["R10"] and w.key_of(i) == key and w.order(i) < before
+    }
+    return stale | losers
 
 
 @pytest.mark.case("GEN-LABEL-RULES")

@@ -38,3 +38,8 @@ change:
 late:
   - text: "Canary note: {service} {context} briefly ran {tech} {value} from {date} to {date_to}. (ticket {ticket})"
     evidence: "{service} {context} briefly ran {tech} {value}"
+
+# A library verified while Python was at a given value; the claim depends on that python fact.
+dependency:
+  - text: "{lib} verified on {service} prod; relies on Python {value}."
+    evidence: "{lib} verified on {service} prod"

@@ -1170,6 +1170,12 @@ GEN-SAME-DAY-STAYS-DISPUTED:
   given: "a planted same-day contradiction"
   when: "labels and sources are read"
   then: "the two claims are within RESOLVE_GAP of each other (R13 must not settle them at once), and the later corroboration lifts the winner at least RESOLVE_GAP above the loser"
+GEN-DEPENDENCY-ENGINE-FLAG:
+  task: "4.4"
+  kind: api
+  given: "a generated world replayed through the app, where each verified_compatible fact depends on the service's python value"
+  when: "the graph is read"
+  then: "the dependent fact is needs_review exactly when its service's python key has a later change (the truth the question's expected_caveat is derived from)"
 GEN-HARNESS-RUNS:
   task: "4.4"
   kind: integration

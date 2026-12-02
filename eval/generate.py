@@ -43,6 +43,12 @@ QUOTAS = [  # spec 3.4: planted extras as a fraction of the changes
     ("refinement", 0.10),
 ]
 CONFLICT_KINDS = {"stale_low_trust", "late_correction", "same_day_contradiction", "refinement"}
+LIBS = ["foo", "bar-lib", "baz-sdk", "qux-client", "zeta-utils", "omega-sdk"]
+DEP_SHARE = 0.6  # the share of services that get a verified-compatible claim relying on Python
+QUESTION_WEIGHTS = {  # spec 3.4 mix: current is at most a quarter, the rest is what the memory is for
+    "current": 0.20, "as-of": 0.25, "context": 0.10,
+    "conflict": 0.20, "backfill": 0.10, "dependency": 0.15,
+}  # fmt: skip
 MIN_GAP, MAX_GAP, TAIL = 20, 60, 8  # days between changes; room left after the last for a plant
 
 
@@ -78,7 +84,8 @@ class Ep:
     pred: str
     ctx: str
     value: str
-    template: str = "change"  # change | late
+    template: str = "change"  # change | late | dependency
+    dep_value: str | None = None  # dependency: the python value the claim relies on
     valid_from: int | None = None  # claim start in days; the episode's own day when None
     valid_to: int | None = None
     mode: str = "implicit"
@@ -137,8 +144,8 @@ def _assign_kinds(rng: random.Random, changes: list[Change]) -> None:
 
 def _plan_episodes(
     rng: random.Random, changes: list[Change], services: list[str], days: int
-) -> tuple[list[Ep], dict[str, list[dict[str, Any]]]]:
-    """Episodes and the ground-truth intervals, with each plant's expected decision.
+) -> tuple[list[Ep], dict[str, list[dict[str, Any]]], dict[str, list[Any]]]:
+    """Episodes, ground-truth intervals and question seeds, with each plant's expected decision.
 
     Labels follow the rule table (spec 1.1), three rules doing most of the work:
     - R5: a change back to a value held as *rejected* (a stale plant, or the loser of a dispute)
@@ -149,6 +156,7 @@ def _plan_episodes(
     """
     eps: list[Ep] = []
     truth: dict[str, list[dict[str, Any]]] = {}
+    extras: dict[str, list[Any]] = {"backfill": [], "deps": []}
     seq = 0
 
     def add(day: int, stype: str, kind: str, types: list[str], rules: list[str], c: Change,
@@ -226,6 +234,7 @@ def _plan_episodes(
                 late_day = c.day + rng.randint(1, 5)
                 add(late_day, "deploy_log", "late_correction", ["BACKFILL"], ["R12"], c, x,
                     template="late", valid_from=a, valid_to=b, mode="stated")  # fmt: skip
+                extras["backfill"].append((f"{svc}/{pred}/prod", a, b, x))
                 last = iv[-1]  # [V, from, c.day) becomes V, X, V
                 iv[-1:] = [
                     {"value": last["value"], "valid_from": last["valid_from"], "valid_to": a},
@@ -249,6 +258,8 @@ def _plan_episodes(
             else:
                 iv.append({"value": c.value, "valid_from": c.day, "valid_to": None})
         truth[f"{svc}/{pred}/prod"] = iv
+        if pred == "runs_python" and rng.random() < DEP_SHARE:
+            _plan_dependency(rng, cs, days, add, truth, extras)
         # Some services also run staging, with a value of their own (COEXIST beside the prod fact).
         if services.index(svc) % 3 == 0:
             first = cs[0]
@@ -266,7 +277,33 @@ def _plan_episodes(
             truth[f"{svc}/{pred}/staging"] = [
                 {"value": sv, "valid_from": first.day + 2, "valid_to": None}
             ]
-    return eps, truth
+    return eps, truth, extras
+
+
+def _plan_dependency(
+    rng: random.Random, cs: list[Change], days: int, add: Any,
+    truth: dict[str, list[dict[str, Any]]], extras: dict[str, list[Any]],
+) -> None:  # fmt: skip
+    """A library verified while the python value is current; the engine flags it needs_review
+    exactly when the service's python key changes later (spec 1.6 propagation)."""
+    eligible = []
+    for i, c in enumerate(cs):
+        nxt = cs[i + 1].day if i + 1 < len(cs) else days
+        # A single open python fact to depend on: no refinement of it, and 20 days of room.
+        if c.kind != "refinement" and nxt - c.day >= 20:
+            eligible.append(i)
+    if not eligible:
+        return
+    i = rng.choice(eligible)
+    c = cs[i]
+    day, lib = c.day + rng.randint(14, 18), rng.choice(LIBS)
+    dep = Change(c.svc, "verified_compatible", day, lib, False)
+    add(day, "qa_note", "dependency", ["NEW"], ["R0"], dep, lib, template="dependency",
+        dep_value=c.value, mode="implicit")  # fmt: skip
+    truth[f"{c.svc}/verified_compatible/prod"] = [
+        {"value": lib, "valid_from": day, "valid_to": None}
+    ]
+    extras["deps"].append({"svc": c.svc, "lib": lib, "day": day, "flagged": i + 1 < len(cs)})
 
 
 def _render(eps: list[Ep], tpl: dict[str, Any], rng: random.Random) -> World:
@@ -276,9 +313,14 @@ def _render(eps: list[Ep], tpl: dict[str, Any], rng: random.Random) -> World:
         eid = f"G{n:04d}"
         name = e.sname or tpl["sources"][e.stype].format(service=e.svc)
         vf = e.day if e.valid_from is None else e.valid_from
-        fields = {"service": e.svc, "tech": tpl["tech"][e.pred], "value": e.value, "context": e.ctx,
+        tech = tpl["tech"].get(e.pred, "Python")  # a dependency relies on Python
+        fields = {"service": e.svc, "tech": tech, "value": e.value, "context": e.ctx,
                   "date": _iso(vf), "date_to": _iso(e.valid_to), "ticket": n}  # fmt: skip
-        variants = tpl["late"] if e.template == "late" else tpl["change"][e.mode]
+        if e.template == "dependency":
+            fields.update(lib=e.value, value=e.dep_value)
+            variants = tpl["dependency"]
+        else:
+            variants = tpl["late"] if e.template == "late" else tpl["change"][e.mode]
         v = rng.choice(variants)
         text, evidence = v["text"].format(**fields), v["evidence"].format(**fields)
         assert evidence in text, f"{eid}: evidence is not in the text"
@@ -289,6 +331,10 @@ def _render(eps: list[Ep], tpl: dict[str, Any], rng: random.Random) -> World:
         }  # fmt: skip
         if e.valid_to is not None:
             claim["valid_to"] = _iso(e.valid_to)
+        if e.template == "dependency":
+            claim["depends_on"] = [
+                {"entity": e.svc, "predicate": "runs_python", "value": e.dep_value}
+            ]
         world.episodes.append({"id": eid, "occurred_at": _iso(e.day), "source_name": name,
                                "source_type": e.stype, "text": text})  # fmt: skip
         world.claims[eid] = [claim]
@@ -310,49 +356,116 @@ def _value_at(iv: list[dict[str, Any]], day: int) -> str | None:
     return None
 
 
+def _date_text(day: int) -> str:
+    d = START + timedelta(days=day)
+    return f"{d.day} {d:%b %Y}"
+
+
+def _allocate(limit: int) -> dict[str, int]:
+    want = {cat: round(w * limit) for cat, w in QUESTION_WEIGHTS.items()}
+    while sum(want.values()) > limit:  # rounding must never exceed the limit
+        want[max(want, key=lambda c: want[c])] -= 1
+    return want
+
+
 def _questions(
-    seed: int, world: World, truth: dict[str, list[dict[str, Any]]], tpl: dict[str, Any],
-    conflict_keys: set[str], days: int, limit: int,
+    seed: int, truth: dict[str, list[dict[str, Any]]], tpl: dict[str, Any],
+    conflict_keys: set[str], extras: dict[str, list[Any]], days: int, limit: int,
 ) -> list[dict[str, Any]]:  # fmt: skip
+    """Questions from the truth, with their own RNG stream: the episodes never depend on them."""
     rng = random.Random(f"{seed}:questions")
     qt = _load("questions.yaml")
     tech = tpl["tech"]
-    prod = sorted(k for k in truth if k.endswith("/prod"))
-    staging = sorted(k for k in truth if k.endswith("/staging"))
+    want = _allocate(limit)
+    version_keys = sorted(k for k in truth if k.split("/")[1] in LADDERS)
+    prod = [k for k in version_keys if k.endswith("/prod")]
+    staging = [k for k in version_keys if k.endswith("/staging")]
     plain = [k for k in prod if k not in conflict_keys]
     conflict = sorted(k for k in conflict_keys if k in truth)
-    want = {
-        "current": round(0.30 * limit),
-        "as-of": round(0.35 * limit),
-        "context": round(0.15 * limit),
-    }
-    want["conflict"] = max(0, limit - sum(want.values()))
-    pools = {"current": plain, "as-of": prod, "context": staging, "conflict": conflict}
     out: list[dict[str, Any]] = []
-    for cat in ("current", "as-of", "context", "conflict"):
-        pool = list(pools[cat])
+
+    def version_question(cat: str, key: str, as_of_day: int | None = None) -> dict[str, Any] | None:
+        svc, pred, ctx = key.split("/")
+        fields = {"service": svc, "tech": tech[pred], "context": ctx}
+        iv = truth[key]
+        q: dict[str, Any] = {"category": cat, "key": key}
+        if as_of_day is None and cat == "as-of":
+            pts = _iv_points(iv)
+            ok = [d for d in range(days + 1) if all(abs(d - p) > 1 for p in pts)]
+            if not ok:
+                return None
+            as_of_day = rng.choice(ok)
+        if as_of_day is not None:
+            fields["date"] = _date_text(as_of_day)
+            q.update(type="as_of", as_of=_iso(as_of_day), expected_value=_value_at(iv, as_of_day))
+        else:
+            q.update(type="current", expected_value=str(iv[-1]["value"]))
+        q["question"] = rng.choice(qt[cat]).format(**fields)
+        return q
+
+    for cat, pool in (
+        ("current", plain),
+        ("as-of", prod),
+        ("context", staging),
+        ("conflict", conflict),
+    ):
+        pool = list(pool)
         rng.shuffle(pool)
         for key in pool[: want[cat]]:
-            svc, pred, ctx = key.split("/")
-            fields = {"service": svc, "tech": tech[pred], "context": ctx}
-            q: dict[str, Any] = {"category": cat, "key": key}
-            iv = truth[key]
-            if cat == "as-of":
-                pts = _iv_points(iv)
-                ok = [d for d in range(days + 1) if all(abs(d - p) > 1 for p in pts)]
-                if not ok:
-                    continue
-                day = rng.choice(ok)
-                fields["date"] = (
-                    f"{(START + timedelta(days=day)).day} {(START + timedelta(days=day)):%b %Y}"
-                )
-                q.update(type="as_of", as_of=_iso(day), expected_value=_value_at(iv, day))
-            else:
-                q.update(type="current", expected_value=str(iv[-1]["value"]))
-            q["question"] = rng.choice(qt[cat]).format(**fields)
+            q = version_question(cat, key)
+            if q:
+                out.append(q)
+    backfill = list(extras["backfill"])
+    rng.shuffle(backfill)
+    for key, a, b, x in backfill[: want["backfill"]]:
+        # Two days into the corrected interval [a, b): not adjacent to either change point.
+        q = version_question("backfill", key, a + 2)
+        if q:
             out.append(q)
+    out += _dependency_questions(rng, extras["deps"], qt["dependency"], want["dependency"], days)
+    # "current" is capped, never padded: drop surplus current questions until it is <= 25%.
+    while sum(q["category"] == "current" for q in out) * 4 > len(out):
+        last = max(i for i, q in enumerate(out) if q["category"] == "current")
+        del out[last]
     for n, q in enumerate(out, start=1):
         q["id"] = f"q{n}"
+    return out
+
+
+def _dependency_questions(
+    rng: random.Random, deps: list[dict[str, Any]], templates: dict[str, Any], n: int, days: int
+) -> list[dict[str, Any]]:
+    if not deps or n <= 0:
+        return []
+    pool = list(deps)
+    rng.shuffle(pool)
+    # Both outcomes must be asked: put one flagged and one unflagged service first if they exist.
+    first = [next((d for d in pool if d["flagged"] == f), None) for f in (True, False)]
+    ordered = [d for d in first if d] + [d for d in pool if d not in first]
+    n_current = (n + 1) // 2
+    n_before = (n - n_current) // 2
+    out: list[dict[str, Any]] = []
+    for k in range(n):
+        dep = ordered[k % len(ordered)]
+        svc, lib, day = dep["svc"], dep["lib"], dep["day"]
+        q: dict[str, Any] = {"category": "dependency", "key": f"{svc}/verified_compatible/prod"}
+        fields = {"service": svc, "lib": lib}
+        if k < n_current:
+            q.update(type="current", expected_value=lib)
+            if dep["flagged"]:  # its python base changed after the verification
+                q["expected_caveat"] = "needs_review"
+            template = templates["current"]
+        else:
+            before = k - n_current < n_before
+            span = range(0, day - 1) if before else range(day + 2, days + 1)
+            if not span:
+                continue
+            at = rng.choice(span)
+            fields["date"] = _date_text(at)
+            q.update(type="as_of", as_of=_iso(at), expected_value=None if before else lib)
+            template = templates["as-of"]
+        q["question"] = rng.choice(template).format(**fields)
+        out.append(q)
     return out
 
 
@@ -362,7 +475,7 @@ def generate(seed: int, services: int = 20, days: int = 180, questions: int = 40
     names = _names(services)
     changes = _plan_changes(rng, names, days)
     _assign_kinds(rng, changes)
-    eps, truth = _plan_episodes(rng, changes, names, days)
+    eps, truth, extras = _plan_episodes(rng, changes, names, days)
     world = _render(eps, tpl, rng)
     conflict_keys = {f"{c.svc}/{c.pred}/prod" for c in changes if c.kind in CONFLICT_KINDS}
     world.truth = {
@@ -376,7 +489,7 @@ def generate(seed: int, services: int = 20, days: int = 180, questions: int = 40
         ]  # fmt: skip
         for k, iv in truth.items()
     }
-    world.questions = _questions(seed, world, truth, tpl, conflict_keys, days, questions)
+    world.questions = _questions(seed, truth, tpl, conflict_keys, extras, days, questions)
     return world
 
 
