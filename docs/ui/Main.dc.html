@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MemoryMesh</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EE}
+a{color:#2B59C3}a:hover{color:#1E3F8F}
+button,input{font:inherit}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.nd .tip{opacity:0;transform:translate(-50%,4px);transition:opacity .15s,transform .15s;pointer-events:none}
+.nd:hover .tip,.nd:focus-visible .tip{opacity:1;transform:translate(-50%,0)}
+.nd:hover .dot{box-shadow:0 0 0 6px rgba(43,89,195,.12)}
+</style>
+</helmet>
+<div style="position: relative; height: 900px; overflow: hidden; background-color: #F6F4EE; background-image: radial-gradient(#E2DED3 1px, transparent 1px); background-size: 22px 22px; color: #1C1B18; font-family: Geist, system-ui, sans-serif; font-size: 13px">
+
+<svg width="100%" height="100%" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0">
+<sc-for list="{{edges}}" as="g" hint-placeholder-count="14"><line x1="{{g.x1}}" y1="{{g.y1}}" x2="{{g.x2}}" y2="{{g.y2}}" stroke="{{g.c}}" stroke-width="{{g.w}}" stroke-dasharray="{{g.dash}}" opacity="{{g.op}}"></line></sc-for>
+</svg>
+
+<sc-for list="{{elabels}}" as="l" hint-placeholder-count="10"><span style="position: absolute; left: {{l.x}}%; top: {{l.y}}%; transform: translate(-50%, -50%); font-size: 11px; color: {{l.c}}; background: #F6F4EE; padding: 1px 6px; border-radius: 999px; white-space: nowrap; pointer-events: none">{{l.text}}</span></sc-for>
+<sc-for list="{{nodes}}" as="n" hint-placeholder-count="14">
+<button class="nd" onClick="{{n.pick}}" aria-label="{{n.aria}}" style="position: absolute; left: {{n.lx}}%; top: {{n.ty}}%; transform: translate(-50%, -50%); background: transparent; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; opacity: {{n.op}}">
+<span class="dot" style="width: {{n.d}}px; height: {{n.d}}px; border-radius: 50%; background: {{n.fill}}; border: {{n.ring}}; box-sizing: border-box; transition: box-shadow .15s"></span>
+<span class="mono" style="font-size: {{n.fs}}px; font-weight: {{n.fw}}; color: {{n.tc}}; white-space: nowrap; text-decoration: {{n.strike}}">{{n.label}}</span>
+<span class="tip" style="position: absolute; left: 50%; bottom: calc(100% + 8px); background: #1C1B18; color: #FBFAF6; border-radius: 8px; padding: 7px 10px; white-space: nowrap; display: flex; flex-direction: column; align-items: flex-start; gap: 2px">
+<span style="font-size: 11px; color: #B5B0A4">{{n.key}}</span>
+<span class="mono" style="font-size: 12px">{{n.tip}}</span>
+</span>
+</button>
+</sc-for>
+
+<div style="position: absolute; left: 20px; top: 18px; display: flex; align-items: center; gap: 10px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1B18" stroke-width="1.6" aria-hidden="true"><circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="17.5" r="2.4"/><path d="M8.2 8.4l2.6 6.8M15.8 8.4l-2.6 6.8M8.4 7h7.2"/></svg>
+<span style="font: 600 17px Geist, system-ui, sans-serif; letter-spacing: -0.01em">MemoryMesh</span>
+</div>
+
+<label style="position: absolute; left: 50%; top: 16px; transform: translateX(-50%); width: 440px; height: 42px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #FFFFFF; border-radius: 999px; box-shadow: 0 0 0 1px #E3DFD5, 0 6px 20px rgba(28,27,24,0.06)">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6860" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg>
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Ask memory</span>
+<input placeholder="Ask anything about payments-api" style="flex-grow: 1; border: 0; outline: 0; background: transparent; font-size: 14px; color: #1C1B18">
+<span class="mono" style="font-size: 11px; color: #6B6860">⌘K</span>
+</label>
+
+<div role="group" aria-label="Memory scope" style="position: absolute; right: 20px; top: 20px; display: flex; height: 34px; padding: 3px; box-sizing: border-box; background: #FFFFFF; border-radius: 999px; box-shadow: 0 0 0 1px #E3DFD5; z-index: 2">
+<button style="border: 0; border-radius: 999px; padding: 0 12px; background: transparent; color: #6B6860; font-size: 12px">Session</button>
+<button aria-pressed="true" style="border: 0; border-radius: 999px; padding: 0 12px; background: #1C1B18; color: #FBFAF6; font-size: 12px; font-weight: 500">User</button>
+<button style="border: 0; border-radius: 999px; padding: 0 12px; background: transparent; color: #6B6860; font-size: 12px">Org</button>
+</div>
+<a href="Search.dc.html" aria-label="Ask memory" style="position: absolute; left: 50%; top: 16px; transform: translateX(-50%); width: 440px; height: 42px; border-radius: 999px; z-index: 3"></a>
+<nav aria-label="Pages" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 4px; background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E3DFD5; z-index: 2">
+<a href="Episodes.dc.html" aria-label="Episodes" style="width: 40px; height: 40px; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C1B18" stroke-width="1.7" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></a>
+<a href="Timeline.dc.html" aria-label="Timeline" style="width: 40px; height: 40px; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C1B18" stroke-width="1.7" aria-hidden="true"><path d="M4 7h9M8 12h12M4 17h7"/></svg></a>
+<a href="Eval.dc.html" aria-label="Evaluation" style="width: 40px; height: 40px; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C1B18" stroke-width="1.7" aria-hidden="true"><path d="M5 19V11M12 19V5M19 19v-6"/></svg></a>
+</nav>
+
+<div style="position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: 560px; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #FFFFFF; border-radius: 999px; box-shadow: 0 0 0 1px #E3DFD5">
+<span style="font-size: 12px; color: #6B6860">Jan</span>
+<span style="position: relative; flex-grow: 1; height: 4px; border-radius: 2px; background: #ECE9E1">
+<sc-for list="{{ticks}}" as="t" hint-placeholder-count="11"><span style="position: absolute; left: {{t}}%; top: -3px; width: 2px; height: 10px; border-radius: 1px; background: #B5B0A4"></span></sc-for>
+<span style="position: absolute; left: 0; width: 100%; height: 4px; border-radius: 2px; background: #1C1B18"></span>
+<span style="position: absolute; right: -7px; top: -6px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 0 0 2px #1C1B18"></span>
+</span>
+<span class="mono" style="font-size: 12px; font-weight: 500">Today</span>
+</div>
+
+<div style="position: absolute; left: 20px; bottom: 26px; display: flex; gap: 14px; font-size: 11.5px; color: #6B6860">
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #2B59C3"></span>current</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 8px; height: 8px; border-radius: 50%; background: #E0A526"></span>needs review</span>
+<span style="display: flex; align-items: center; gap: 5px"><span style="width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #B5B0A4; box-sizing: border-box"></span>past</span>
+</div>
+
+<sc-if value="{{showEpisodes}}" hint-placeholder-val="{{ false }}">
+<aside aria-label="Episodes" style="position: absolute; left: 72px; top: 76px; bottom: 76px; width: 300px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 0 0 1px #E3DFD5, 0 16px 40px rgba(28,27,24,0.10); display: flex; flex-direction: column; overflow: hidden">
+<div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 16px">
+<h2 style="margin: 0; font: 500 18px Geist, system-ui, sans-serif">Episodes</h2>
+<button onClick="{{toggleEpisodes}}" aria-label="Close" style="width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6860" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<ol style="list-style: none; margin: 0; padding: 0 8px 8px; overflow-y: auto">
+<sc-for list="{{episodes}}" as="e" hint-placeholder-count="11">
+<li style="display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-radius: 8px">
+<span style="width: 7px; height: 7px; border-radius: 50%; background: {{e.c}}; flex-shrink: 0"></span>
+<span style="flex-grow: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{e.text}}</span>
+<span class="mono" style="font-size: 10.5px; color: {{e.c}}">{{e.op}}</span>
+</li>
+</sc-for>
+</ol>
+</aside>
+</sc-if>
+
+<sc-if value="{{showFact}}" hint-placeholder-val="{{ false }}">
+<aside aria-label="Fact" style="position: absolute; right: 16px; top: 76px; width: 320px; background: #FFFFFF; border-radius: 14px; box-shadow: 0 0 0 1px #E3DFD5, 0 16px 40px rgba(28,27,24,0.10); padding: 18px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between">
+<span style="font-size: 12px; color: #6B6860">{{sel.key}}</span>
+<button onClick="{{closeFact}}" aria-label="Close" style="width: 32px; height: 32px; margin: -8px -8px 0 0; border: 0; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6860" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<div style="display: flex; align-items: center; gap: 10px">
+<span class="mono" style="font-size: 32px; font-weight: 600; letter-spacing: -0.01em">{{sel.value}}</span>
+<span style="font-size: 11.5px; font-weight: 500; padding: 3px 9px; border-radius: 999px; background: {{sel.pillBg}}; color: {{sel.pillFg}}">{{sel.status}}</span>
+</div>
+<p style="margin: 0; font: 400 15px/1.45 Geist, system-ui, sans-serif; color: #2E2C27">{{sel.why}}</p>
+<div style="display: flex; align-items: center; gap: 10px">
+<span style="flex-grow: 1; height: 4px; border-radius: 2px; background: #ECE9E1; overflow: hidden"><span style="display: block; height: 100%; width: {{sel.confPct}}%; background: {{sel.pillFg}}"></span></span>
+<span class="mono" style="font-size: 12px; color: #4A4740">{{sel.conf}}</span>
+</div>
+<button onClick="{{toggleTrail}}" style="display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 12px; border: 1px solid #E3DFD5; border-radius: 8px; background: #FBFAF6; cursor: pointer; color: #1C1B18">How memory decided<span class="mono" style="font-size: 11px; color: #6B6860">{{trailLabel}}</span></button>
+<sc-if value="{{showTrail}}" hint-placeholder-val="{{ false }}">
+<ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{sel.trail}}" as="s" hint-placeholder-count="4">
+<li style="display: flex; gap: 10px; align-items: baseline"><span class="mono" style="width: 46px; flex-shrink: 0; font-size: 11px; color: #6B6860">{{s.when}}</span><span style="line-height: 1.4">{{s.text}}</span></li>
+</sc-for>
+</ol>
+</sc-if>
+</aside>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"initialPanel":{"editor":"enum","options":["none","fact","episodes"],"default":"none"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const p = props.initialPanel ?? 'none';
+    this.state = { panel: p === 'none' ? null : p, sel: 'py', trail: p === 'fact' };
+  }
+  renderVals() {
+    const C = { cur: '#2B59C3', stg: '#2E8A63', rev: '#E0A526', past: '#B5B0A4', rej: '#C9707F', ink: '#1C1B18' };
+    const W = 1440, H = 900;
+    const raw = [
+      { id: 'ent', x: 720, y: 450, label: 'payments-api', kind: 'entity' },
+      { id: 'py', p: 'ent', rel: 'runs', x: 1000, y: 330, label: 'Python 3.12.4', kind: 'cur', key: 'Python version · prod', tip: 'current · 0.9995' },
+      { id: 'p1', p: 'py', rel: 'refined from', x: 1150, y: 250, label: 'Python 3.12', kind: 'past', key: 'Python version · prod', tip: 'Mar 2 – Mar 12' },
+      { id: 'p2', p: 'p1', rel: 'replaced', x: 1290, y: 190, label: 'Python 3.10', kind: 'past', key: 'Python version · prod', tip: 'Jan 5 – Mar 2' },
+      { id: 'p3', p: 'p2', rel: 'Feb 15–20', x: 1300, y: 330, label: 'Python 3.11', kind: 'past', key: 'Python version · prod', tip: 'backfilled on Apr 2' },
+      { id: 'st', p: 'ent', rel: 'runs in staging', x: 1010, y: 620, label: 'Python 3.13', kind: 'stg', key: 'Python version · staging', tip: 'current · 0.95' },
+      { id: 'pg', p: 'ent', rel: 'uses', x: 420, y: 600, label: 'Postgres 16', kind: 'cur', key: 'Database', tip: 'current · 0.995' },
+      { id: 'pg15', p: 'pg', rel: 'won over', x: 250, y: 700, label: 'Postgres 15', kind: 'rej', key: 'Database', tip: 'rejected Mar 22' },
+      { id: 'foo', p: 'ent', rel: 'uses library', x: 960, y: 150, label: 'foo', kind: 'rev', key: 'Library compatibility', tip: 'needs review · 0.40' }
+    ];
+    const by = Object.fromEntries(raw.map((n) => [n.id, n]));
+    const pick = (id) => () => this.setState({ panel: 'fact', sel: id, trail: false });
+    const nodes = raw.map((n) => {
+      const s = {
+        entity: { d: 22, fill: C.ink, ring: 'none', fs: 14, fw: 600, tc: C.ink },
+        hub: { d: 8, fill: '#FFFFFF', ring: '1.5px solid #8E8A80', fs: 11.5, fw: 400, tc: '#6B6860' },
+        cur: { d: 20, fill: C.cur, ring: 'none', fs: 14, fw: 600, tc: C.ink },
+        stg: { d: 16, fill: C.stg, ring: 'none', fs: 13, fw: 600, tc: C.ink },
+        rev: { d: 16, fill: C.rev, ring: 'none', fs: 13, fw: 600, tc: C.ink },
+        past: { d: 10, fill: '#F6F4EE', ring: '1.5px solid #B5B0A4', fs: 11.5, fw: 400, tc: '#8E8A80' },
+        rej: { d: 10, fill: '#F6F4EE', ring: '1.5px solid #C9707F', fs: 11.5, fw: 400, tc: '#B06070', strike: true }
+      }[n.kind];
+      const sel = this.state.panel === 'fact' && this.state.sel === n.id;
+      return {
+        ...s, label: n.label, key: n.key || 'entity', tip: n.tip || n.label,
+        lx: +(n.x / W * 100).toFixed(2), ty: +(n.y / H * 100).toFixed(2),
+        ring: sel ? '3px solid #FFFFFF' : s.ring, op: 1, strike: s.strike ? 'line-through' : 'none',
+        aria: `${n.key || ''} ${n.label}`, pick: n.id !== 'ent' ? pick(n.id) : () => {}
+      };
+    });
+    const ln = (a, b, c, w, dash = '', op = 1) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, c, w, dash, op });
+    const faint = (k) => k === 'past' || k === 'rej';
+    const edges = [
+      ...raw.filter((n) => n.p).map((n) => ln(by[n.p], n, faint(n.kind) ? '#D5D0C4' : '#8E8A80', faint(n.kind) ? 1 : 1.4)),
+      ln(by.foo, by.p2, '#E0A526', 1.4, '5 5', 0.9)
+    ];
+    const mid = (a, b, text, c) => ({ x: +((a.x + b.x) / 2 / W * 100).toFixed(2), y: +((a.y + b.y) / 2 / H * 100).toFixed(2), text, c });
+    const elabels = [
+      ...raw.filter((n) => n.p).map((n) => mid(by[n.p], n, n.rel, faint(n.kind) ? '#8E8A80' : '#4A4740')),
+      mid(by.foo, by.p2, 'verified on', '#8A6400')
+    ];
+    const D = {
+      py: { status: 'current', pillBg: '#E8EEFB', pillFg: C.cur, conf: '0.9995', why: 'Refined from 3.12 on Mar 12, after a deploy log named the patch version.', trail: [
+        { when: 'Jan 05', text: 'Started at 3.10.' }, { when: 'Mar 02', text: 'Upgrade to 3.12 replaced it. foo flagged.' },
+        { when: 'Mar 10', text: 'Intern’s “still 3.10” rejected — low trust.' }, { when: 'Mar 12', text: 'Refined to 3.12.4.' }] },
+      foo: { status: 'needs review', pillBg: '#FAF0D2', pillFg: '#8A6400', conf: '0.40', why: 'Verified on Python 3.10, which was replaced on Mar 2. Re-check before relying on it.', trail: [
+        { when: 'Jan 20', text: 'Verified compatible, on 3.10.' }, { when: 'Mar 02', text: '3.10 replaced → confidence halved.' }] },
+      pg: { status: 'current', pillBg: '#E8EEFB', pillFg: C.cur, conf: '0.995', why: 'Two sources disagreed on Mar 20. A deploy log settled it two days later.', trail: [
+        { when: 'Mar 20', text: '15 and 16 reported the same day → disputed.' }, { when: 'Mar 22', text: 'Deploy log confirmed 16; 15 rejected.' }] },
+      st: { status: 'current', pillBg: '#E2F2EA', pillFg: C.stg, conf: '0.95', why: 'Staging runs separately from prod, so both values are kept.', trail: [{ when: 'Mar 05', text: 'Added for staging; prod untouched.' }] }
+    };
+    const n = by[this.state.sel];
+    const d = D[this.state.sel] || { status: n.kind === 'rej' ? 'rejected' : 'past', pillBg: '#EFEDE7', pillFg: '#5F5C54', conf: '—', why: n.tip, trail: [] };
+    const sel = { ...d, key: n.key, value: n.label, confPct: d.conf === '—' ? 0 : Math.round(parseFloat(d.conf) * 100) };
+    const E = (text, op, c) => ({ text, op, c });
+    const episodes = [
+      E('We were on 3.11 Feb 15–20', 'BACKFILL', '#5E44A8'), E('Deployed on Postgres 16', 'RESOLVE', C.cur),
+      E('Uses Postgres 16', 'DISPUTE', '#B4540A'), E('Uses Postgres 15', 'NEW', C.cur), E('Python 3.12.4 in prod', 'REFINE', '#4F5F78'),
+      E('“I think we still run 3.10?”', 'REJECT', '#A3324A'), E('Staging on Python 3.13', 'COEXIST', C.stg),
+      E('Python 3.12 detected', 'DUPLICATE', '#6B6860'), E('Upgraded to Python 3.12', 'SUPERSEDE', '#5E44A8'),
+      E('foo verified compatible', 'NEW', C.cur), E('Runs Python 3.10', 'NEW', C.cur)
+    ];
+    const ticks = [5, 19, 58, 58, 61, 65, 67, 75, 75, 77, 87].map((d) => +(d / 92 * 100).toFixed(1));
+    return {
+      nodes, edges, elabels, episodes, ticks, sel,
+      showFact: this.state.panel === 'fact', showEpisodes: this.state.panel === 'episodes',
+      showTrail: this.state.trail, trailLabel: this.state.trail ? 'hide' : `${sel.trail.length} steps`,
+      epBtnBg: this.state.panel === 'episodes' ? '#F0EDE5' : 'transparent',
+      toggleEpisodes: () => this.setState({ panel: this.state.panel === 'episodes' ? null : 'episodes' }),
+      closeFact: () => this.setState({ panel: null }),
+      toggleTrail: () => this.setState({ trail: !this.state.trail })
+    };
+  }
+}
+</script>
+</body>
+</html>

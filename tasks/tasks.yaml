@@ -9,6 +9,9 @@ milestones:
   "4": {title: "Day 4 — Fri 4 Dec: read path + eval", due: "2026-12-04"}
   "5": {title: "Day 5 — Sat 5 Dec: UI + deploy", due: "2026-12-05"}
   "6": {title: "Day 6 — Sun 6 Dec: ship", due: "2026-12-06"}
+  "7": {title: "Sprint A — Wed 2–Thu 3 Dec: product core", due: "2026-12-03"}
+  "8": {title: "Sprint B — Thu 3–Fri 4 Dec: console + MCP", due: "2026-12-04"}
+  "9": {title: "Sprint C — Sat 5–Sun 6 Dec: self-host, e2e, ship", due: "2026-12-06"}
 
 tasks:
   - id: "1.1"
@@ -219,63 +222,177 @@ tasks:
             MULTISEED-REPORT-LAYOUT, MULTISEED-LABELS-DEV-HELDOUT, MULTISEED-REPORT-ONLY,
             MULTISEED-REPRODUCIBLE, HARNESS-EXECUTE-RETURNS-RESULT]
 
-  - id: "5.1"
-    title: "feat(ui): Next.js shell and live graph from SSE"
+  # ===================== Plan v2 (decided 2 Dec): self-hosted product =====================
+  # Old 5.1-6.2 are superseded by 7.x-9.x below. Design reference: docs/ui/. Plan: docs/PLAN.md.
+
+  - id: "7.1"
+    title: "fix(read): entity guard, never answer from another service"
+    area: read
+    risk: normal
+    spec: ["2F"]
+    goal: "If the question names an entity that does not resolve (below ENTITY_MATCH), or the top fact's entity is not the asked entity, answer 'no information about <entity>' with no citation."
+    done_when: "pytest -m 'case' -k READ_ENTITY_GUARD passes; the generated-world null cases (15/16 in dev seeds) answer null"
+    depends_on: ["4.2"]
+    cases: [READ-ENTITY-GUARD-UNKNOWN, READ-ENTITY-GUARD-MISMATCH, READ-ENTITY-GUARD-NULL-QUESTIONS]
+
+  - id: "7.2"
+    title: "fix(eval): dependency questions and scorer agree"
+    area: eval
+    risk: normal
+    spec: ["3.3"]
+    goal: "Dependency questions ask for something the scorer can check (e.g. 'which dependency is flagged for review?'), identical for both systems."
+    done_when: "Dev-seed dependency rows are no longer 0/6 for both systems because of phrasing; generator change is covered by tests"
+    depends_on: ["4.4"]
+    cases: [EVAL-DEP-PHRASING-SCORABLE, EVAL-DEP-SAME-FOR-BOTH]
+
+  - id: "8.1"
+    title: "feat(ui): Next.js console shell, Geist fonts, rail, search pill and scope switch"
     area: ui
     risk: normal
-    spec: ["2G (colours)"]
-    goal: "A seed replay grows the graph live, coloured by status."
-    done_when: "Manual: start a replay, nodes appear and change colour live. Screenshot in PR."
+    spec: ["docs/ui/README.md"]
+    goal: "App shell matching docs/ui: Geist Sans + Geist Mono via the geist package, warm ivory tokens, left rail (Episodes, Timeline, Evaluation), logo returns home, centred search pill, Session/User/Org switch. Typed API client (base URL + API key from env). Tailwind + shadcn/ui + lucide-react."
+    done_when: "Manual: pnpm dev shows the shell; every rail icon routes to its page; screenshot next to docs/ui/Main.dc.html in the PR"
     depends_on: ["3.4"]
     cases: []
 
-  - id: "5.2"
-    title: "feat(ui): timeline slider and chat with citations"
-    area: ui
-    risk: normal
-    spec: ["2F"]
-    goal: "Time travel in one drag."
-    done_when: "Manual: drag to 17 Feb, the answer changes to 3.11 with its citation. Screenshot in PR."
-    depends_on: ["5.1", "4.2"]
-    cases: []
-
-  - id: "5.3"
-    title: "feat(ui): decision log, explain panel and resolve button"
-    area: ui
-    risk: normal
-    spec: ["2G", "1.4"]
-    goal: "Every belief is explainable from the UI."
-    done_when: "Manual: clicking 3.12.4 shows sources, decisions and rivals. Screenshot in PR."
-    depends_on: ["5.2"]
-    cases: []
-
-  - id: "5.4"
-    title: "ci(infra): deploy backend + AuraDB and frontend"
-    area: infra
+  - id: "7.3"
+    title: "feat(llm): pluggable embedder, local EmbeddingGemma by default"
+    area: llm
     risk: high
-    spec: ["Tech stack on main tab"]
-    goal: "A public URL that replays the seed."
-    done_when: "The public URL replays the seed; link in PR"
-    depends_on: ["5.3"]
-    fallback: "Poll /memory/events?after=seq if SSE breaks behind the proxy; record the demo locally."
+    spec: ["3.1", "docs/PLAN.md#embeddings"]
+    goal: "EMBED_PROVIDER=local|gemini (default local). Local = EmbeddingGemma-300m via sentence-transformers, 768-d, L2-normalised, query vs document prompts. No change to Neo4j indexes. Re-check ENTITY_MATCH (0.85) against the entity-resolution tests and adjust in config only if tests show it must change. Baseline uses the same embedder."
+    done_when: "Unit + integration suites pass with EMBED_PROVIDER=local and no network; golden replay unchanged; PR states the chosen ENTITY_MATCH and the evidence"
+    depends_on: ["3.1"]
+    fallback: "If the HF model is gated/awkward to download in Docker, use another open 768-d model (nomic-embed-text-v1.5 or bge-base-en-v1.5) behind the same interface; say which in the PR."
+    cases: [EMB-PROVIDER-SWITCH, EMB-LOCAL-768-NORMALISED, EMB-QUERY-DOC-PROMPTS, EMB-OFFLINE-NO-NETWORK, EMB-ENTITY-THRESHOLD-CHECKED, EMB-BASELINE-SAME-EMBEDDER]
+
+  - id: "8.2"
+    title: "feat(ui): home graph with labelled relations, hover tooltip and live SSE updates"
+    area: ui
+    risk: normal
+    spec: ["docs/ui/README.md#home-graph"]
+    goal: "React Flow (@xyflow/react) + elkjs. Entity in the centre; current facts as solid nodes named in full ('Python 3.12.4'); edges labelled with the relation ('runs', 'uses', 'refined from', 'replaced', 'won over', 'verified on'); past facts hollow and faint; rejected struck through. Hover = small tooltip; click = selects (8.3 opens the panel). New nodes animate in from the event stream (motion)."
+    done_when: "Manual: seed replay grows the graph live and it matches docs/ui/Main.dc.html; screenshot in PR"
+    depends_on: ["8.1"]
     cases: []
 
-  - id: "6.1"
-    title: "docs(eval): final eval on 3 seeds, results in README"
+  - id: "8.3"
+    title: "feat(ui): fact panel with collapsible decision trail"
+    area: ui
+    risk: normal
+    spec: ["docs/ui/README.md#fact-panel", "4.2 (explain)"]
+    goal: "Click a node: one panel with key, big value, status pill, one-sentence why, confidence bar. 'How memory decided' is collapsed; expanding shows the trail from the explain endpoint."
+    done_when: "Manual: clicking Python 3.12.4 shows the panel like docs/ui/Open.dc.html; trail expands to the real decisions; screenshot in PR"
+    depends_on: ["8.2", "4.2"]
+    cases: []
+
+  - id: "8.4"
+    title: "feat(ui): Episodes page with Remember box, replay and expandable rows"
+    area: ui
+    risk: normal
+    spec: ["docs/ui/README.md#episodes"]
+    goal: "Remember box (text + source) posts an episode; Replay seed button; list with one line per episode and its decision; click to expand Heard/Decided/From; filters All/Conflicts/Rejected."
+    done_when: "Manual: typing a new episode makes it appear with its decision within seconds; screenshot in PR"
+    depends_on: ["8.1"]
+    cases: []
+
+  - id: "8.5"
+    title: "feat(ui): Timeline page with when-true / when-learned and as-of slider"
+    area: ui
+    risk: normal
+    spec: ["docs/ui/README.md#timeline", "4.2 (history)"]
+    goal: "One lane per key and context; bars from /memory/history; details on hover only; rejected claims as diamonds; toggle valid time vs recorded time; dragging the slider sets as-of for the whole app."
+    done_when: "Manual: drag to 17 Feb, the Python lane reads 3.11 and the search answers 3.11; screenshot in PR"
+    depends_on: ["8.1"]
+    cases: []
+
+  - id: "8.6"
+    title: "feat(ui): search palette with answers, citations, Why and Compare with RAG"
+    area: ui
+    risk: normal
+    spec: ["docs/ui/README.md#search", "4.2", "4.3"]
+    goal: "⌘K or clicking the pill opens the palette over a blurred graph: 4 suggestions when empty; answer value first, one sentence, source chips, graph-set flags; 'Why?' opens the fact panel; 'Compare with RAG' calls a new POST /baseline/ask (same model/prompt/embedder as the eval baseline) and shows both side by side."
+    done_when: "Manual: all 4 suggestions answer correctly on the seed; Compare shows both answers; screenshot in PR. Backend: /baseline/ask has API tests."
+    depends_on: ["8.1", "4.3"]
+    cases: [API-BASELINE-ASK, API-BASELINE-SAME-CONFIG]
+
+  - id: "8.7"
+    title: "feat(ui): Evaluation page from the multi-seed report"
+    area: ui
+    risk: normal
+    spec: ["docs/ui/README.md#evaluation"]
+    goal: "eval/multiseed.py also writes eval/results_multiseed.json; the page shows overall pass rate ± spread for both systems, per-category rows, decision-match and reproducibility tiles, and labels dev vs held-out seeds. Nothing hard-coded."
+    done_when: "Manual: page matches docs/ui/Eval.dc.html using the committed JSON; screenshot in PR. Backend: JSON schema test."
+    depends_on: ["8.1"]
+    cases: [EVAL-REPORT-JSON-SCHEMA]
+
+  - id: "7.4"
+    title: "feat(engine): scoping by workspace, user and session"
+    area: engine
+    risk: high
+    spec: ["docs/PLAN.md#scoping"]
+    goal: "Episode gets workspace_id, user_id, session_id, agent_id. FactKey becomes (scope, entity, predicate, context), scope in {workspace, user}. Conflicts only within a scope; user facts never override workspace facts (they coexist, labelled). ask/retrieve take scope=session|user|workspace (default user = user + workspace facts; session = facts whose provenance is this session). Every Cypher query goes through one repository layer that requires workspace_id."
+    done_when: "All golden, seed and existing tests unchanged with defaults (one workspace, scope workspace); new scope tests pass; a test fails if any query lacks the workspace filter"
+    depends_on: ["7.1"]
+    fallback: "Ship workspace + user scopes; keep session as a provenance filter only."
+    cases: [SCOPE-ISOLATION, SCOPE-QUERY-FILTER-ENFORCED, SCOPE-USER-NO-OVERRIDE-WORKSPACE, SCOPE-USER-SEES-WORKSPACE, SCOPE-SESSION-FILTER, SCOPE-DELETE-USER, SCOPE-DEFAULTS-UNCHANGED]
+
+  - id: "7.5"
+    title: "feat(api): API keys per workspace for the API, console and MCP"
+    area: read
+    risk: normal
+    spec: ["docs/PLAN.md#auth"]
+    goal: "Self-host auth: MEMORYMESH_API_KEYS in .env maps key -> workspace_id. Every endpoint except /admin/health needs X-API-Key; the key decides the workspace (never a client-supplied workspace_id). Keys compared in constant time, never logged."
+    done_when: "API tests pass; console and scripts read the key from env"
+    depends_on: ["7.4"]
+    cases: [AUTH-MISSING-KEY-401, AUTH-WRONG-KEY-401, AUTH-KEY-PICKS-WORKSPACE, AUTH-HEALTH-OPEN, AUTH-KEY-NOT-LOGGED]
+
+  - id: "8.8"
+    title: "feat(mcp): MemoryMesh MCP server (remember, recall, history, why)"
+    area: read
+    risk: normal
+    spec: ["docs/PLAN.md#mcp"]
+    goal: "Python MCP server (official MCP SDK) exposing remember(text, source?), recall(question, scope?, as_of?), history(entity, key?), why(fact_id). Talks to the API with the workspace key; user_id/session_id from server config or tool args. stdio for Claude Desktop/Cursor and streamable HTTP for remote agents."
+    done_when: "Tests pass with an in-process client; README snippet registers it in Claude Desktop and a recall returns a cited answer (screenshot in PR)"
+    depends_on: ["7.5"]
+    cases: [MCP-TOOLS-LISTED, MCP-REMEMBER-CREATES-EPISODE, MCP-RECALL-CITED, MCP-SCOPE-FROM-CONFIG, MCP-WHY-RETURNS-TRAIL, MCP-AUTH-REQUIRED]
+
+  - id: "7.6"
+    title: "chore(eval): freeze, re-run dev seeds, run held-out seeds"
     area: eval
     risk: normal
     spec: ["3.3", "3.4"]
-    goal: "Real numbers, honestly reported."
-    done_when: "README has the results table for the seed set and seeds 1337, 7, 42"
-    depends_on: ["4.4", "5.4"]
+    goal: "Freeze on main after 7.1-7.4. Report header records frozen SHA, LLM model and embedder. Re-run dev seeds 1337, 7, 42, then held-out 2027, 99, 555 once each from the frozen SHA. Errored questions retried once, never counted wrong."
+    done_when: "eval/results_multiseed.md and .json committed with dev and held-out sections, per-category, mean ± spread, errored counts"
+    depends_on: ["7.2", "7.3", "7.4"]
+    cases: [EVAL-FROZEN-SHA-IN-REPORT, EVAL-HELDOUT-SEPARATE]
+
+  - id: "9.1"
+    title: "chore(infra): one-command self-host with docker compose"
+    area: infra
+    risk: high
+    spec: ["docs/PLAN.md#self-host"]
+    goal: "docker compose up starts neo4j, api, worker, web (and the MCP HTTP server) with healthchecks; embedding model weights cached in a volume; .env.example complete; scripts/smoke_selfhost.sh brings it up from a clean clone, replays the seed and asks q1."
+    done_when: "On a clean clone: cp .env.example .env, add keys, docker compose up, smoke script passes; output pasted in PR"
+    depends_on: ["7.3", "7.5", "8.1"]
     cases: []
 
-  - id: "6.2"
-    title: "docs(infra): README, diagrams, disclosure and prior art"
+  - id: "9.2"
+    title: "test(e2e): Playwright smoke of the five demo flows"
+    area: ui
+    risk: normal
+    spec: ["docs/PLAN.md#demo"]
+    goal: "pytest-playwright tests in tests/e2e against the compose stack with fakes: replay grows graph; click fact shows trail; Feb 17 time travel; search answers with citation; Compare shows both. Separate CI job (not required for merge)."
+    done_when: "make e2e passes locally; CI job green"
+    depends_on: ["8.3", "8.4", "8.5", "8.6", "9.1"]
+    cases: [E2E-REPLAY-GROWS-GRAPH, E2E-FACT-TRAIL, E2E-TIME-TRAVEL, E2E-SEARCH-CITED, E2E-COMPARE-RAG]
+
+  - id: "9.3"
+    title: "docs(infra): README, quickstart, MCP setup, results and prior art"
     area: infra
     risk: normal
-    spec: ["Prior art on main tab", "2H"]
-    goal: "A judge understands the project in 2 minutes."
-    done_when: "README covers setup, architecture, results, third-party disclosure and prior art"
-    depends_on: ["6.1"]
+    spec: ["docs/PLAN.md#pitch"]
+    goal: "A judge understands it in 2 minutes: one-line pitch, GIF, quickstart (compose), MCP setup for Claude Desktop, architecture diagram, eval table from the JSON, scoping model, limits, prior art (Mem0, Zep/Graphiti), third-party disclosure, Apache-2.0 LICENSE."
+    done_when: "README renders on GitHub with all sections; links work"
+    depends_on: ["7.6", "8.8", "9.1"]
     cases: []

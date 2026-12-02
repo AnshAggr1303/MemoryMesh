@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MemoryMesh — Episodes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F6F4EE}
+a{color:#2B59C3}a:hover{color:#1E3F8F}
+button,input,select,textarea{font:inherit}
+.mono{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.hv .tip{opacity:0;pointer-events:none;transition:opacity .15s}
+.hv:hover .tip{opacity:1}
+</style>
+</helmet>
+<div style="position: relative; min-height: 900px; background: #F6F4EE; color: #1C1B18; font-family: Geist, system-ui, sans-serif; font-size: 13px">
+<a href="Main.dc.html" style="position: absolute; left: 20px; top: 18px; display: flex; align-items: center; gap: 10px; color: #1C1B18; text-decoration: none; z-index: 2">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C1B18" stroke-width="1.6" aria-hidden="true"><circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="17.5" r="2.4"/><path d="M8.2 8.4l2.6 6.8M15.8 8.4l-2.6 6.8M8.4 7h7.2"/></svg>
+<span style="font-weight: 600; font-size: 17px; letter-spacing: -0.01em">MemoryMesh</span>
+</a>
+<label style="position: absolute; left: 50%; top: 16px; transform: translateX(-50%); width: 440px; height: 42px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #FFFFFF; border-radius: 999px; box-shadow: 0 0 0 1px #E3DFD5, 0 6px 20px rgba(28,27,24,0.06); z-index: 2">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6B6860" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/></svg>
+<span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Ask memory</span>
+<input placeholder="Ask anything about payments-api" style="flex-grow: 1; border: 0; outline: 0; background: transparent; font-size: 14px; color: #1C1B18">
+<span class="mono" style="font-size: 11px; color: #6B6860">⌘K</span>
+</label>
+<div role="group" aria-label="Memory scope" style="position: absolute; right: 20px; top: 20px; display: flex; height: 34px; padding: 3px; box-sizing: border-box; background: #FFFFFF; border-radius: 999px; box-shadow: 0 0 0 1px #E3DFD5; z-index: 2">
+<button style="border: 0; border-radius: 999px; padding: 0 12px; background: transparent; color: #6B6860; font-size: 12px">Session</button>
+<button aria-pressed="true" style="border: 0; border-radius: 999px; padding: 0 12px; background: #1C1B18; color: #FBFAF6; font-size: 12px; font-weight: 500">User</button>
+<button style="border: 0; border-radius: 999px; padding: 0 12px; background: transparent; color: #6B6860; font-size: 12px">Org</button>
+</div>
+<nav aria-label="Pages" style="position: absolute; left: 16px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; padding: 4px; background: #FFFFFF; border-radius: 12px; box-shadow: 0 0 0 1px #E3DFD5; z-index: 2">
+<a href="Episodes.dc.html" aria-label="Episodes" aria-current="page" style="width: 40px; height: 40px; border-radius: 8px; background: #1C1B18; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FBFAF6" stroke-width="1.7" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg></a>
+<a href="Timeline.dc.html" aria-label="Timeline" style="width: 40px; height: 40px; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C1B18" stroke-width="1.7" aria-hidden="true"><path d="M4 7h9M8 12h12M4 17h7"/></svg></a>
+<a href="Eval.dc.html" aria-label="Evaluation" style="width: 40px; height: 40px; border-radius: 8px; background: transparent; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C1B18" stroke-width="1.7" aria-hidden="true"><path d="M5 19V11M12 19V5M19 19v-6"/></svg></a>
+</nav>
+<main style="max-width: 760px; margin: 0 auto; padding: 96px 24px 48px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -0.02em">Episodes</h1>
+<p style="margin: 0; color: #6B6860">Everything memory was told, and what it decided.</p>
+</div>
+
+<form style="background: #FFFFFF; border-radius: 14px; box-shadow: 0 0 0 1px #E3DFD5; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+<label for="ep" style="position: absolute; width: 1px; height: 1px; overflow: hidden">New episode</label>
+<textarea id="ep" rows="2" placeholder="Tell memory something — “we moved payments-api to Python 3.13”" style="border: 0; outline: 0; resize: none; font-size: 14px; line-height: 1.5; color: #1C1B18; background: transparent; padding: 4px 6px"></textarea>
+<div style="display: flex; align-items: center; gap: 8px">
+<label style="display: flex; align-items: center; gap: 6px; color: #6B6860; font-size: 12px">Source
+<select style="height: 32px; border: 1px solid #E3DFD5; border-radius: 8px; background: #FBFAF6; padding: 0 8px; color: #1C1B18; font-size: 12px"><option>ops_chat</option><option>deploy_log</option><option>email</option></select>
+</label>
+<div style="flex-grow: 1"></div>
+<button type="button" style="height: 32px; padding: 0 12px; border: 1px solid #E3DFD5; border-radius: 8px; background: #FFFFFF; color: #4A4740">Replay seed</button>
+<button type="button" style="height: 32px; padding: 0 14px; border: 0; border-radius: 8px; background: #1C1B18; color: #FBFAF6; font-weight: 500">Remember</button>
+</div>
+</form>
+
+<div role="group" aria-label="Filter" style="display: flex; gap: 6px">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="3">
+<button onClick="{{f.pick}}" style="height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: {{f.bg}}; color: {{f.fg}}; box-shadow: 0 0 0 1px #E3DFD5; font-size: 12px; cursor: pointer">{{f.label}}</button>
+</sc-for>
+</div>
+
+<ol style="list-style: none; margin: 0; padding: 0; background: #FFFFFF; border-radius: 14px; box-shadow: 0 0 0 1px #E3DFD5; overflow: hidden">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="11">
+<li style="border-top: {{r.top}}">
+<button onClick="{{r.toggle}}" aria-expanded="{{r.open}}" style="width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 0; background: transparent; text-align: left; cursor: pointer; color: #1C1B18">
+<span style="width: 7px; height: 7px; border-radius: 50%; background: {{r.c}}; flex-shrink: 0"></span>
+<span style="flex-grow: 1; min-width: 0; font-size: 14px">{{r.text}}</span>
+<span class="mono" style="font-size: 11px; color: #8E8A80">{{r.date}}</span>
+<span class="mono" style="width: 84px; text-align: right; font-size: 11px; color: {{r.c}}">{{r.op}}</span>
+</button>
+<sc-if value="{{r.open}}" hint-placeholder-val="{{ false }}">
+<div style="margin: 0 16px 14px 35px; padding: 12px 14px; border-radius: 10px; background: #FBFAF6; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; gap: 10px"><span style="width: 64px; color: #8E8A80">Heard</span><span class="mono">{{r.claim}}</span></div>
+<div style="display: flex; gap: 10px"><span style="width: 64px; color: #8E8A80">Decided</span><span>{{r.why}}</span></div>
+<div style="display: flex; gap: 10px"><span style="width: 64px; color: #8E8A80">From</span><span class="mono" style="color: #4A4740">{{r.src}}</span></div>
+<a href="Main.dc.html" style="align-self: flex-start; font-size: 12px; padding-top: 2px">Show in graph →</a>
+</div>
+</sc-if>
+</li>
+</sc-for>
+</ol>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { open: 'E6', filter: 'all' }; }
+  renderVals() {
+    const C = { cur: '#2B59C3', op: '#5E44A8', dis: '#B4540A', rej: '#A3324A', stg: '#2E8A63', ref: '#4F5F78', dup: '#8E8A80' };
+    const R = (id, date, text, op, k, claim, why, src, conflict) => ({ id, date, text, op, c: C[k], claim, why, src, conflict, rejected: k === 'rej' });
+    const all = [
+      R('E8', 'Apr 2', 'We were on 3.11 from Feb 15 to Feb 20.', 'Backfill', 'op', 'python · prod = 3.11, Feb 15–20', 'True in the past. History was split around it; today’s answer is unchanged.', 'email · trust 0.80', true),
+      R('E11', 'Mar 22', 'Deployed on Postgres 16.', 'Resolved', 'cur', 'postgres = 16', 'Settled the dispute. Postgres 15 rejected.', 'deploy_log · trust 0.95', true),
+      R('E10', 'Mar 20', 'payments-api uses Postgres 16.', 'Disputed', 'dis', 'postgres = 16', 'Same day as a “Postgres 15” report, similar trust — kept both, marked disputed.', 'ops_chat · trust 0.90', true),
+      R('E9', 'Mar 20', 'payments-api uses Postgres 15.', 'New', 'cur', 'postgres = 15', 'Nothing known yet — stored.', 'runbook · trust 0.90'),
+      R('E7', 'Mar 12', 'Python 3.12.4 in prod.', 'Refined', 'ref', 'python · prod = 3.12.4', 'A more specific 3.12 — replaced it without a conflict.', 'deploy_log · trust 0.95'),
+      R('E6', 'Mar 10', 'I think we still run 3.10?', 'Rejected', 'rej', 'python · prod = 3.10', 'Contradicts 3.12 from a much more trusted source (0.50 vs 0.95). Kept for audit, never answered from.', 'intern_slack · trust 0.50', true),
+      R('E5', 'Mar 5', 'Staging is on Python 3.13.', 'Coexists', 'stg', 'python · staging = 3.13', 'Different environment — prod untouched.', 'health_check · trust 0.90'),
+      R('E4', 'Mar 2', 'Python 3.12 detected.', 'Confirmed', 'dup', 'python · prod = 3.12', 'Same value from a second source — confidence up to 0.995.', 'monitoring · trust 0.85'),
+      R('E3', 'Mar 2', 'Upgraded payments-api to Python 3.12.', 'Replaced', 'op', 'python · prod = 3.12', 'Newer than 3.10, similar trust — 3.10 closed. foo flagged for review.', 'deploy_log · trust 0.95', true),
+      R('E2', 'Jan 20', 'foo verified compatible; relies on 3.10.', 'New', 'cur', 'foo compatible, depends on python 3.10', 'Stored with a dependency on Python 3.10.', 'qa_note · trust 0.80'),
+      R('E1', 'Jan 5', 'payments-api runs Python 3.10.', 'New', 'cur', 'python · prod = 3.10', 'Nothing known yet — stored.', 'deploy_log · trust 0.95')
+    ];
+    const f = this.state.filter;
+    const list = all.filter((r) => f === 'all' || (f === 'conflicts' && r.conflict) || (f === 'rejected' && r.rejected));
+    const rows = list.map((r, i) => ({ ...r, top: i ? '1px solid #ECE9E1' : '0', open: this.state.open === r.id,
+      toggle: () => this.setState({ open: this.state.open === r.id ? null : r.id }) }));
+    const filters = [['all', 'All 11'], ['conflicts', 'Conflicts 5'], ['rejected', 'Rejected 1']].map(([id, label]) => ({
+      label, bg: f === id ? '#1C1B18' : '#FFFFFF', fg: f === id ? '#FBFAF6' : '#4A4740', pick: () => this.setState({ filter: id }) }));
+    return { rows, filters };
+  }
+}
+</script>
+</body>
+</html>

@@ -37,7 +37,8 @@ LABELS = {
     "area:read": "bfd4f2",
     "area:eval": "d4c5f9",
     "area:ui": "f9d0c4",
-    **{f"day:{d}": "ededed" for d in range(1, 7)},
+    "needs-human": "d93f0b",
+    **{f"day:{d}": "ededed" for d in range(1, 10)},
 }
 
 
