@@ -25,7 +25,10 @@
       "Bash(uv sync *)",
       "Bash(docker compose *)",
       "Bash(ruff *)",
-      "Bash(mypy *)"
+      "Bash(mypy *)",
+      "Bash(gh run list *)",
+      "Bash(.venv/bin/mypy *)",
+      "Bash(backend/.venv/bin/mypy *)"
     ],
     "deny": [
       "Bash(git push --force *)",

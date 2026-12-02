@@ -29,10 +29,32 @@ for ((i = 1; i <= MAX; i++)); do
   jq -r '.result' "$LOG" | tail -n 30
 
   if [[ $STATUS -ne 0 ]]; then echo "Task #$N failed (exit $STATUS). See $LOG"; exit 1; fi
+  PR=$(gh pr list --state all --search "Closes #$N in:body" --json number -q '.[0].number')
+  RISK=0
+  gh issue view "$N" --json labels -q '.labels[].name' | grep -qx 'risk:high' && RISK=1
+
+  if [[ -n "$PR" && $RISK == 0 ]]; then
+    # Claude only requests auto-merge; CI is polled here, in bash (max 45 min).
+    PSTATE=OPEN
+    for ((t = 0; t < 90; t++)); do
+      PSTATE=$(gh pr view "$PR" --json state -q .state)
+      [[ "$PSTATE" != OPEN ]] && break
+      FAILED=$(gh pr checks "$PR" 2>/dev/null | awk -F'\t' '$2=="fail"{print $1}' | paste -sd, -)
+      if [[ -n "$FAILED" ]]; then echo "PR #$PR: required check failed ($FAILED). Stopping."; exit 1; fi
+      sleep 30
+    done
+    if [[ "$PSTATE" == MERGED ]]; then
+      git switch -q main && git pull --ff-only -q
+      echo "PR #$PR merged."
+      continue
+    fi
+    echo "PR #$PR ended as $PSTATE (not merged within 45 min, or closed). Stopping."
+    exit 1
+  fi
+
   STATE=$(gh issue view "$N" --json state -q .state)
   if [[ "$STATE" != "CLOSED" ]]; then
-    PR=$(gh pr list --state open --search "Closes #$N in:body" --json number -q '.[0].number')
-    if [[ -n "$PR" ]] && gh issue view "$N" --json labels -q '.labels[].name' | grep -qx 'risk:high'; then
+    if [[ -n "$PR" && $RISK == 1 ]]; then
       gh label create needs-human --color D93F0B --description "Waiting for a human review" 2>/dev/null || true
       gh pr edit "$PR" --add-label needs-human
       gh issue edit "$N" --add-label needs-human
