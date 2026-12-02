@@ -191,9 +191,13 @@ tasks:
     risk: normal
     spec: ["1.7", "3.3"]
     goal: "One command compares MemoryMesh and the baseline on the seed questions."
-    done_when: "python eval/harness.py --set seed writes eval/report.md with both columns"
+    done_when: "python eval/harness.py --set seed writes eval/results.md with both columns"
     depends_on: ["4.2"]
-    cases: [EVAL-BASELINE-SAME-PROMPT, EVAL-STALE-RATE-METRIC, EVAL-REPORT-WRITTEN]
+    cases: [EVAL-BASELINE-SAME-PROMPT, EVAL-STALE-RATE-METRIC, EVAL-REPORT-WRITTEN,
+            EVAL-FAIR-BASELINE-SHARED-CONFIG, EVAL-ERRORED-RETRIED-NOT-WRONG,
+            EVAL-REPRODUCIBLE-FROM-CACHE, EVAL-RESULTS-FILE, EVAL-SCORING-NULL-EXPECTED,
+            EVAL-TOTALS-EXCLUDE-ERRORED, EVAL-QUESTIONS-VALID, EVAL-BASELINE-RETRIEVAL,
+            EVAL-CACHE-COPY-OF-SEED]
 
   - id: "4.4"
     title: "feat(eval): synthetic world generator"

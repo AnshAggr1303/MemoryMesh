@@ -250,9 +250,18 @@ def _fact_block(n: int, s: ScoredFact) -> str:
     )
 
 
+def render_facts(facts: list[ScoredFact]) -> str:
+    return "\n".join(_fact_block(i, s) for i, s in enumerate(facts, start=1))
+
+
+def build_answer_prompt(question: str, as_of: datetime, facts_block: str) -> str:
+    """The answer prompt with the FACTS block as its only variable part: the eval baseline fills
+    the same template with episode chunks, so the two systems differ only in their context."""
+    return _ANSWER_USER_TEMPLATE.format(question=question, as_of=as_of, facts=facts_block)
+
+
 def build_answer_user(question: str, as_of: datetime, facts: list[ScoredFact]) -> str:
-    block = "\n".join(_fact_block(i, s) for i, s in enumerate(facts, start=1))
-    return _ANSWER_USER_TEMPLATE.format(question=question, as_of=as_of, facts=block)
+    return build_answer_prompt(question, as_of, render_facts(facts))
 
 
 def answer_schema() -> dict[str, Any]:

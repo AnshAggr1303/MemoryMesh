@@ -99,10 +99,14 @@ def _top(res: SearchResult) -> Any:
     return res.facts[0]
 
 
-def test_question_file_has_exactly_the_six_seed_questions() -> None:
-    assert list(QUESTIONS) == ["q1", "q2", "q3", "q4", "q5", "q6"]
-    assert {k: v["expected_value"] for k, v in QUESTIONS.items()} == {
+def test_question_file_starts_with_the_six_seed_questions_unchanged() -> None:
+    # Task 4.3 extends the file (q7 onwards); q1..q6 must keep their id, question, value, as_of.
+    assert list(QUESTIONS)[:6] == ["q1", "q2", "q3", "q4", "q5", "q6"]
+    assert {k: QUESTIONS[k]["expected_value"] for k in list(QUESTIONS)[:6]} == {
         "q1": "3.12.4", "q2": "3.13", "q3": "3.11", "q4": "3.10", "q5": "16", "q6": "foo",
+    }  # fmt: skip
+    assert {k: QUESTIONS[k].get("as_of") for k in ("q3", "q4")} == {
+        "q3": "2026-02-17", "q4": "2026-02-25",
     }  # fmt: skip
 
 
