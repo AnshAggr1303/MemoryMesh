@@ -4,6 +4,7 @@ The demo must work when the parser call fails, so every path ends in a usable Pa
 """
 
 import calendar
+import logging
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -14,6 +15,7 @@ from app.registry import Registry
 from app.write.extract import JsonClient
 from app.write.resolve import normalise_name
 
+log = logging.getLogger("app.read.parse")
 _MONTHS = {name.lower(): i for i, name in enumerate(calendar.month_name) if name}
 _MONTHS.update({name.lower(): i for i, name in enumerate(calendar.month_abbr) if name})
 _MONTH_RE = "|".join(sorted(_MONTHS, key=len, reverse=True))
@@ -24,8 +26,16 @@ _DAY_FIRST = re.compile(
 _MONTH_FIRST = re.compile(
     rf"\b({_MONTH_RE})\b\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})\b", re.I
 )
-_MONTH_ONLY = re.compile(rf"\b(?:in|during|of|since|by)\s+({_MONTH_RE})\b", re.I)
-_CONTEXTS = (("prod", r"\b(?:prod|production)\b"), ("staging", r"\bstaging\b"), ("dev", r"\bdev\b"))
+_MONTH_ONLY = re.compile(
+    rf"\b(?:in|during|of|since|by)\s+({_MONTH_RE})\b(?:,?\s+(\d{{4}})\b)?", re.I
+)
+# A hyphen next to the word means an entity name ("dev-portal"), not an environment.
+_NOT_NAME = r"(?<![\w-]){}(?![\w-])"
+_CONTEXTS = (
+    ("prod", _NOT_NAME.format("(?:prod|production)")),
+    ("staging", _NOT_NAME.format("staging")),
+    ("dev", _NOT_NAME.format("dev")),
+)
 _WHY = re.compile(r"\bwhy\b|how do you know|\bsources?\b", re.I)
 _HISTORY = re.compile(r"history|how (?:did|has|have) .*chang|all versions|over time", re.I)
 
@@ -46,6 +56,8 @@ def _as_of(question: str, today: datetime) -> datetime | None:
         return _day(int(m[3]), _MONTHS[m[1].lower()], int(m[2]))
     if m := _MONTH_ONLY.search(question):
         month = _MONTHS[m[1].lower()]
+        if m[2]:  # a stated year is part of the date: never guess another one
+            return _day(int(m[2]), month, 15)
         fifteenth = _day(today.year, month, 15)
         # The latest 15th that is not in the future: "in February" asked in December is this year.
         return fifteenth if fifteenth and fifteenth <= today else _day(today.year - 1, month, 15)
@@ -126,6 +138,6 @@ async def parse_query(
                 parse_schema(registry),
             )
             return _from_llm(answer, q.query, known_entities, registry, today)
-        except Exception:  # any parser failure must leave the search working
-            pass
+        except Exception as exc:  # any parser failure must leave the search working
+            log.warning("query parser failed, using the regex fallback: %s", exc)
     return fallback_parse(q.query, known_entities, registry, today)

@@ -760,6 +760,30 @@ READ-PARSER-FALLBACK-FIELDS:
   given: "questions without the LLM"
   when: "fallback_parse runs"
   then: "known entities by case-insensitive substring, the predicate from its name parts (None if none or ambiguous), prod/staging/dev context, four date spellings and a bare month (15th, latest year not after today) as as_of, and the intent"
+READ-PARSER-MONTH-YEAR:
+  task: "4.1"
+  kind: edge
+  given: "a question that names a month and a year without a day ('in March 2025')"
+  when: "fallback_parse runs"
+  then: "as_of is the 15th of that month in the stated year, never a guessed year"
+READ-PARSER-CONTEXT-NOT-IN-NAMES:
+  task: "4.1"
+  kind: edge
+  given: "an entity name that contains an environment word ('dev-portal', 'prod-db')"
+  when: "fallback_parse runs on a question that names it and no environment"
+  then: "context is None"
+READ-EXPANSION-BELOW-WEAK-DIRECT-HIT:
+  task: "4.1"
+  kind: edge
+  given: "a direct hit whose r is below 0.3 (found by one list, far down it)"
+  when: "an expansion-only fact is ranked beside it"
+  then: "the expansion fact's r is capped at that weakest direct r, so it still ranks below every direct hit"
+READ-RETRIEVE-K-FILTERED-AFTER:
+  task: "4.1"
+  kind: rule
+  given: "the thresholds"
+  when: "read"
+  then: "RETRIEVE_K is 50 (spec 2C: filtering by time happens after retrieval, so each list needs room)"
 READ-PARSER-LLM-SUCCESS:
   task: "4.1"
   kind: rule

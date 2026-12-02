@@ -198,3 +198,21 @@ def test_a_staging_fact_does_not_shadow_a_global_when_asking_for_prod() -> None:
     cands = [candidate("g", context="global"), candidate("s", context="staging")]
     kept = {c.fact.id for c in drop_shadowed_globals(cands, "prod")}
     assert "g" in kept, "only a fact in the requested context shadows the global fact"
+
+
+@pytest.mark.case("READ-EXPANSION-BELOW-WEAK-DIRECT-HIT")
+def test_expansion_r_is_capped_at_the_weakest_direct_hit() -> None:
+    cands = [
+        candidate("weak", confidence=0.8, valid_to=utc(2026, 4, 1)),
+        candidate("exp", confidence=0.8, valid_to=utc(2026, 4, 1)),
+    ]
+    out = rank(cands, {"top": 1.0, "weak": 0.2}, AT, PREDS)
+    assert [s.fact.id for s in out] == ["weak", "exp"], "r(weak)=0.2 < 0.3: expansion stays below"
+    assert out[1].score <= out[0].score
+
+
+@pytest.mark.case("READ-RETRIEVE-K-FILTERED-AFTER")
+def test_retrieve_k_leaves_room_for_the_time_filter() -> None:
+    from app.config import THRESHOLDS
+
+    assert THRESHOLDS.RETRIEVE_K == 50

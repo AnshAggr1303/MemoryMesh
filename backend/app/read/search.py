@@ -10,7 +10,7 @@ from neo4j import AsyncDriver
 
 from app.config import THRESHOLDS, Thresholds
 from app.graph import queries
-from app.graph.convert import to_native
+from app.graph.convert import as_utc, to_native
 from app.models import EpisodeRef, Fact, ParsedQuery, SearchQuery, SearchResult
 from app.read.parse import parse_query
 from app.read.rank import Candidate, drop_shadowed_globals, fuse, rank
@@ -45,7 +45,9 @@ async def search(
     names, _, _ = await driver.execute_query(queries.ENTITY_NAMES)
     parsed = await parse_query(q, client, [r["name"] for r in names], registry, now)
     # Explicit request fields beat the parser's guesses (the UI slider sends as_of).
-    as_of = q.as_of or parsed.as_of or now
+    # A naive datetime would not compare with Neo4j's zoned ones: treat it as UTC.
+    as_of = as_utc(q.as_of or parsed.as_of or now)
+    known_at = as_utc(q.known_at) if q.known_at else None
     context = q.context or parsed.context
     parsed = ParsedQuery(**{**parsed.model_dump(), "as_of": as_of, "context": context})
 
@@ -87,7 +89,7 @@ async def search(
             statuses=statuses,
             as_of=as_of,
             context=context,
-            known_at=q.known_at,
+            known_at=known_at,
         )
         for row in records:
             cands.append(

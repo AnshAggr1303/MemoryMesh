@@ -51,11 +51,14 @@ def rank(
     """score = r * (0.5 + 0.5 * c_eff) * (0.9 if disputed). A fact missing from `r` was reached
     by expansion only, so it keeps a fixed low relevance. No recency term: the as-of filter has
     already removed everything not valid at `at`."""
+    # Capped at the weakest direct hit, so "below every direct hit" holds even for a hit that one
+    # list ranked far down (its r can be under 0.3).
+    expansion_r = min([cfg.RANK_EXPANSION_R, *r.values()])
     scored: list[ScoredFact] = []
     for c in cands:
         f = c.fact
         c_eff = effective(f, at, preds[f.predicate])
-        rel = r.get(f.id, cfg.RANK_EXPANSION_R)
+        rel = r.get(f.id, expansion_r)
         penalty = cfg.RANK_DISPUTED_FACTOR if f.status is FactStatus.disputed else 1.0
         score = rel * (cfg.RANK_CONF_FLOOR + (1 - cfg.RANK_CONF_FLOOR) * c_eff) * penalty
         flags = []
@@ -75,5 +78,8 @@ def rank(
                 flags=flags,  # type: ignore[arg-type]
             )
         )
-    scored.sort(key=lambda s: (-s.score, -s.fact.valid_from.timestamp(), s.fact.id))
+    # On equal scores a direct hit comes before an expansion-only fact, then newer, then by id.
+    scored.sort(
+        key=lambda s: (-s.score, s.fact.id not in r, -s.fact.valid_from.timestamp(), s.fact.id)
+    )
     return scored

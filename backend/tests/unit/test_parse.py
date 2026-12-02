@@ -219,3 +219,31 @@ async def test_unparseable_as_of_with_no_date_in_the_question_is_none() -> None:
 async def test_intent_outside_value_history_why_becomes_value(bad: Any) -> None:
     parsed = await _parse("x", FakeJsonClient(_answer(intent=bad)))
     assert parsed.intent == "value"
+
+
+@pytest.mark.case("READ-PARSER-MONTH-YEAR")
+@pytest.mark.parametrize(
+    ("question", "want"),
+    [
+        ("what version in March 2025?", utc(2025, 3, 15)),
+        ("what version in march, 2027?", utc(2027, 3, 15)),
+        ("what version in March?", utc(2026, 3, 15)),
+    ],
+)
+def test_fallback_month_with_a_stated_year_uses_that_year(question: str, want: datetime) -> None:
+    assert _fb(question).as_of == want
+
+
+@pytest.mark.case("READ-PARSER-CONTEXT-NOT-IN-NAMES")
+@pytest.mark.parametrize("name", ["dev-portal", "prod-db", "staging-proxy"])
+def test_fallback_does_not_read_an_environment_out_of_an_entity_name(name: str) -> None:
+    parsed = _fb(f"What Python does {name} run?", known=[name])
+    assert parsed.entities == [name] and parsed.context is None
+
+
+@pytest.mark.case("READ-PARSER-CONTEXT-NOT-IN-NAMES")
+def test_fallback_still_reads_a_real_environment_next_to_such_a_name() -> None:
+    assert (
+        _fb("What Python does dev-portal run in staging?", known=["dev-portal"]).context
+        == "staging"
+    )
