@@ -16,6 +16,7 @@ backfill:
   - "Which {tech} version was {service} running in {context} on {date}?"
 dependency:
   current:
-    - "Is {lib} still verified on {service} prod?"
+    # Ask for the library, never yes/no: the scorer compares the library name with expected_value.
+    - "Which library is currently verified on {service} prod?"
   as-of:
-    - "Was {lib} verified on {service} prod on {date}?"
+    - "Which library was verified on {service} prod on {date}?"

@@ -265,7 +265,8 @@ def test_a_current_dependency_question_asks_if_the_library_is_still_verified(see
         svc = q["key"].split("/")[0]
         assert q["key"] == f"{svc}/verified_compatible/prod"
         assert q["expected_value"] == c["object"]
-        assert q["question"] == f"Is {c['object']} still verified on {svc} prod?"
+        assert q["question"] == f"Which library is currently verified on {svc} prod?"
+        assert c["object"] not in q["question"], "the answer must not be in the question"
         assert "as_of" not in q
 
 
