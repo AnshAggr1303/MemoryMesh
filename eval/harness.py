@@ -122,6 +122,8 @@ def _build_graph(
     from app.write.extract import LLMExtractor
     from app.write.values import CachingJudge
 
+    extractor: Any
+    judge: Any
     if args.ingest == "seed":
         extractor, judge = SeedReplayExtractor(), FakeJudge()
     else:
@@ -133,7 +135,7 @@ def _build_graph(
 
 
 async def _wipe() -> None:
-    from dbguard import require_wipeable_db
+    from dbguard import require_wipeable_db  # type: ignore[import-not-found]
     from neo4j import AsyncGraphDatabase
 
     from app.config import get_settings
@@ -159,7 +161,7 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
 
     args = parse_args(argv)
     prepare_cache(args.cache)
-    overrides = {"gemini_api_key": None} if (args.offline or transport) else {}
+    overrides: dict[str, Any] = {"gemini_api_key": None} if (args.offline or transport) else {}
     settings = Settings(llm_cache_path=args.cache, **overrides)
     tracker = TrackingClient(LLMClient(settings, transport=transport))
     cfg = EvalConfig.from_settings(settings)

@@ -58,7 +58,7 @@ class EvalResult:
 
 
 def load_truth() -> Truth:
-    """Every value that was ever true, per (entity, predicate, context); rejected facts never were."""
+    """Every value that was ever true per (entity, predicate, context); rejected ones never were."""
     truth: Truth = {}
     reg = load_registry()
     for f in load_expected()["final_facts"]:

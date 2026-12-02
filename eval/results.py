@@ -42,7 +42,8 @@ def render_results(result: EvalResult) -> str:
         "layer differs. A question whose LLM call failed is `ERRORED` (⚠️): it is retried once at",
         "the end and never counted as wrong.",
         "",
-        "| # | Category | Question | Expected | MemoryMesh | Baseline | MemoryMesh pass | Baseline pass |",
+        "| # | Category | Question | Expected | MemoryMesh | Baseline | MemoryMesh pass |"
+        " Baseline pass |",
         "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in rows:
@@ -68,9 +69,10 @@ def render_results(result: EvalResult) -> str:
         s: [sum(getattr(t, f) for t in per[s].values()) for f in ("passed", "answered", "errored")]
         for s in SYSTEMS
     }
-    m, b = sums["memorymesh"], sums["baseline"]
+    sm, sb = sums["memorymesh"], sums["baseline"]
     lines.append(
-        f"**overall**: MemoryMesh {m[0]}/{m[1]} · baseline {b[0]}/{b[1]} · errored {m[2]}/{b[2]}"
+        f"**overall**: MemoryMesh {sm[0]}/{sm[1]} · baseline {sb[0]}/{sb[1]}"
+        f" · errored {sm[2]}/{sb[2]}"
     )
     lines.append("")
 
@@ -79,12 +81,8 @@ def render_results(result: EvalResult) -> str:
         return f"{sum(bool(x.score and x.score.stale) for x in runs)}/{len(runs)}"
 
     def caveat(s: str) -> str:
-        scored = [
-            r.runs[s].score
-            for r in rows
-            if r.runs[s].score and r.runs[s].score.caveat_ok is not None
-        ]
-        return f"{sum(bool(x and x.caveat_ok) for x in scored)}/{len(scored)}"
+        scored = [x for x in (r.runs[s].score for r in rows) if x and x.caveat_ok is not None]
+        return f"{sum(bool(x.caveat_ok) for x in scored)}/{len(scored)}"
 
     lines.append(
         f"**stale-answer rate**: MemoryMesh {stale('memorymesh')} · baseline {stale('baseline')}"
