@@ -18,6 +18,7 @@ from app.read.search import search
 from app.write.disputes import resolve_human
 from app.write.emit import Recorder, chain_edges
 from app.write.ingest import ingest
+from app.write.resolve import normalise_name
 
 router = APIRouter(prefix="/memory")
 
@@ -161,6 +162,9 @@ async def history(
     request: Request, entity: str, predicate: str, context: str | None = None
 ) -> list[ExplainResult]:
     state = request.app.state
+    known, _, _ = await state.driver.execute_query(queries.FIND_ENTITY, norm=normalise_name(entity))
+    if not known:  # a typo must not look like "no history"
+        raise HTTPException(404, f"entity {entity!r} not found")
     return await fact_history(state.driver, entity, predicate, context, state.clock.now())
 
 
