@@ -282,3 +282,40 @@ RETURN DISTINCT g.id AS id
 """
 
 SET_FACT_EMBEDDING = "MATCH (f:Fact {id: $id}) SET f.embedding = $embedding"
+
+# --- history and explain (spec 2C) -----------------------------------------------------------
+
+HISTORY = """
+MATCH (e:Entity) WHERE e.name_norm = $entity OR $entity IN e.aliases
+MATCH (f:Fact {entity_id: e.id, predicate: $predicate})
+WHERE $context IS NULL OR f.context = $context
+RETURN f {.*, embedding: null} AS fact,
+  [(d:Decision)-[:DECIDED|AFFECTED]->(f) | d {.*}] AS decisions,
+  [(f)-[:FROM_SOURCE]->(ep:Episode) | ep {.id, .source_name, .source_type, .trust,
+                                           .occurred_at, .text}] AS sources,
+  [(f)-[:SUPERSEDES|REFINES]->(p:Fact) | p {.*, embedding: null}] AS replaced,
+  [(f)-[:CONFLICTS_WITH]-(c:Fact) | c {.*, embedding: null}] AS rivals,
+  [(f)-[:DEPENDS_ON]->(b:Fact) | b {.*, embedding: null}] AS depends_on,
+  [(x:Fact)-[:DEPENDS_ON]->(f) | x {.*, embedding: null}] AS dependents
+ORDER BY f.valid_from, f.recorded_at
+"""
+
+EXPLAIN = """
+MATCH (f:Fact {id: $id})
+RETURN f {.*, embedding: null} AS fact,
+  [(d:Decision)-[:DECIDED|AFFECTED]->(f) | d {.*}] AS decisions,
+  [(f)-[:FROM_SOURCE]->(ep:Episode) | ep {.id, .source_name, .source_type, .trust,
+                                           .occurred_at, .text}] AS sources,
+  [(f)-[:SUPERSEDES|REFINES]->(p:Fact) | p {.*, embedding: null}] AS replaced,
+  [(f)-[:CONFLICTS_WITH]-(c:Fact) | c {.*, embedding: null}] AS rivals,
+  [(f)-[:DEPENDS_ON]->(b:Fact) | b {.*, embedding: null}] AS depends_on,
+  [(x:Fact)-[:DEPENDS_ON]->(f) | x {.*, embedding: null}] AS dependents
+"""
+
+# Dependencies that explain a needs_review flag: what the fact relies on and no longer holds.
+REVIEW_REASONS = """
+MATCH (f:Fact)-[:DEPENDS_ON]->(b:Fact)-[:ABOUT]->(e:Entity)
+WHERE f.id IN $ids AND b.status <> 'current'
+RETURN f.id AS id, e.name AS entity, b.predicate AS predicate, b.value AS value,
+       b.status AS status
+"""
