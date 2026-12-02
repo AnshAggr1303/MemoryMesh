@@ -66,23 +66,24 @@ If it fails, go back to step 4. After 3 failed attempts → STOP and report what
   `gh pr create --title "<type>(<scope>): <summary>" --body-file <filled-template>`
   The body must contain `Closes #<N>` and a line `Task: <task-id>`.
 
-## 8. CI
+## 8. Merge request (no CI polling)
 
-- `gh pr checks --watch`
-- On failure: `gh run view --log-failed`, fix, commit, push, watch again. At most 3 rounds,
-  then STOP with the failing job and the error.
-
-## 9. Merge
+Headless runs cannot poll CI, so do not run `gh pr checks --watch` or wait in Claude.
+Write PR bodies to a file inside the repo (`.autopilot/pr-<N>.md`), never `/tmp`.
 
 - If the args include `--no-merge`, or the issue has label `risk:high` → STOP here and tell
-  the user: "PR #<n> is green and reviewed. Read it, then run `gh pr merge <n> --squash --delete-branch`."
-- Otherwise: `gh pr merge --auto --squash --delete-branch`, wait until merged
-  (`gh pr view --json state`), then `git switch main && git pull --ff-only`.
+  the user: "PR #<n> is open and reviewed. Read it, then merge it with --squash --delete-branch."
+  (autopilot labels it `needs-human` and moves on.)
+- Otherwise request auto-merge right after creating the PR (branch protection still requires
+  green CI): `gh pr merge <n> --auto --squash --delete-branch`. Then end the task with the report.
+  In an interactive session you may watch CI with `gh pr checks --watch` and fix failures (max 3 rounds).
+
+## 9. (merged into step 8)
 
 ## 10. Report
 
 Finish with:
-- PR link and final state (merged, or waiting for the human)
+- PR link and final state (auto-merge requested, or waiting for the human)
 - Cases covered (IDs) and any new cases added
 - The done-when output (short)
 - **Explain-back**: 3–6 bullets on what changed and why, in plain words
