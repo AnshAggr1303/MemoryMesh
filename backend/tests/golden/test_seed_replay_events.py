@@ -164,7 +164,12 @@ def test_each_episode_received_precedes_its_done_and_done_lists_its_decisions(ru
 def test_episode_received_payload_has_80_char_preview(run: Run) -> None:
     e1 = of(run, "episode.received", "E1")[0].payload
     assert set(e1) == {
-        "episode_id", "source_name", "source_type", "trust", "occurred_at", "text_preview"
+        "episode_id",
+        "source_name",
+        "source_type",
+        "trust",
+        "occurred_at",
+        "text_preview",
     }
     text = load_timeline()[0].text
     assert e1["text_preview"] == text[:80]

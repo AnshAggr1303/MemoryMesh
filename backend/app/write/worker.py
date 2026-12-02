@@ -6,11 +6,13 @@ lock, so correctness never depends on running a single worker.
 
 import asyncio
 import contextlib
+import time
 from typing import Any, Protocol
 
 from neo4j import AsyncDriver, AsyncManagedTransaction
 
 from app.config import THRESHOLDS, Thresholds
+from app.events import EventHub
 from app.graph import episodes, queries
 from app.graph.convert import to_native
 from app.models import Claim, Episode, Fact, FactStatus, Plan, Predicate, Relation
@@ -18,6 +20,7 @@ from app.registry import Registry
 from app.write.apply import apply
 from app.write.dependencies import link_dependencies
 from app.write.disputes import settle_touched
+from app.write.emit import Event, Recorder, chain_edges
 from app.write.engine import decide
 from app.write.propagate import propagate
 from app.write.resolve import Embedder, resolve_entity
@@ -42,6 +45,7 @@ class Worker:
         judge: Judge | None,
         *,
         embed: Embedder | None = None,
+        events: EventHub | None = None,
         workers: int = 1,
         cfg: Thresholds = THRESHOLDS,
     ) -> None:
@@ -50,6 +54,7 @@ class Worker:
         self.extractor = extractor
         self._judge: Judge = judge or _no_judge
         self._embed = embed
+        self._events = events
         self._n = workers
         self._cfg = cfg
         self._queue: asyncio.Queue[str] = asyncio.Queue()  # FIFO by arrival
@@ -65,6 +70,10 @@ class Worker:
             with contextlib.suppress(asyncio.CancelledError):
                 await t
         self._tasks = []
+
+    def _publish(self, items: list[Event]) -> None:
+        if self._events is not None:
+            self._events.publish_all(items)
 
     def submit(self, episode_id: str) -> None:
         self._queue.put_nowait(episode_id)
@@ -91,6 +100,14 @@ class Worker:
             try:
                 await self._process(episode_id)
             except Exception as exc:  # never let one bad episode kill the consumer
+                self._publish(
+                    [
+                        (
+                            "episode.failed",
+                            {"episode_id": episode_id, "error": f"{type(exc).__name__}: {exc}"},
+                        )
+                    ]
+                )
                 # Even if recording the failure fails (database down), keep consuming: a dead
                 # consumer would make drain() wait forever on items nobody takes.
                 with contextlib.suppress(Exception):
@@ -104,27 +121,71 @@ class Worker:
         ep = await episodes.get_episode(self._driver, episode_id)
         if ep is None:
             return
+        started = time.monotonic()
         await episodes.set_status(self._driver, episode_id, "processing")
         if self.extractor is None:
             raise RuntimeError("no extractor configured")
         names, _, _ = await self._driver.execute_query(queries.ENTITY_NAMES)
         claims = await self.extractor.extract_claims(ep, [r["name"] for r in names])
+        self._publish(
+            [
+                (
+                    "claims.extracted",
+                    {
+                        "episode_id": ep.id,
+                        "claims": [
+                            {
+                                "subject": c.subject,
+                                "predicate": c.predicate,
+                                "object": c.object,
+                                "context": c.context,
+                                "valid_from": c.valid_from.isoformat() if c.valid_from else None,
+                                "time_basis": c.time_basis.value,
+                            }
+                            for c in claims
+                        ],
+                    },
+                )
+            ]
+        )
+        decision_ids: list[str] = []
         for claim in claims:
-            await self._stage_b(ep, claim)
+            decision_ids += await self._stage_b(ep, claim)
         await episodes.set_status(self._driver, episode_id, "done")
+        ms = int((time.monotonic() - started) * 1000)
+        self._publish(
+            [("episode.done", {"episode_id": ep.id, "decisions": decision_ids, "ms": ms})]
+        )
 
-    async def _stage_b(self, ep: Episode, claim: Claim) -> None:
+    async def _stage_b(self, ep: Episode, claim: Claim) -> list[str]:
         pred = self._registry.predicates.get(claim.predicate)
         if pred is None:  # claim validation is task 3.2; until then an unknown predicate fails
             raise ValueError(f"unknown predicate {claim.predicate!r}")
         async with self._driver.session() as session:
             resolved = await session.execute_write(resolve_entity, claim.subject, self._embed)
             entity_id = resolved.entity_id
+            self._publish(
+                [
+                    (
+                        "entity.resolved",
+                        {
+                            "name": claim.subject,
+                            "entity_id": entity_id,
+                            "created": resolved.matched_by == "new",
+                            "matched_by": resolved.matched_by,
+                        },
+                    )
+                ]
+            )
 
-            async def work(tx: AsyncManagedTransaction) -> None:
-                await self._decide_and_apply(tx, ep, claim, pred, entity_id)
+            async def work(tx: AsyncManagedTransaction) -> tuple[list[Event], list[str]]:
+                rec = Recorder()  # fresh per attempt: the driver may retry this function
+                events = await self._decide_and_apply(tx, ep, claim, pred, entity_id, rec)
+                return events, rec.decision_ids
 
-            await session.execute_write(work)
+            events, decision_ids = await session.execute_write(work)
+        self._publish(events)  # only after the commit
+        return decision_ids
 
     async def _decide_and_apply(
         self,
@@ -133,7 +194,8 @@ class Worker:
         claim: Claim,
         pred: Predicate,
         entity_id: str,
-    ) -> None:
+        rec: Recorder,
+    ) -> list[Event]:
         # The lock statement must come first: it queues competing writers on this key.
         result = await tx.run(
             queries.LOCK_AND_CANDIDATES,
@@ -142,6 +204,8 @@ class Worker:
             predicate=claim.predicate,
         )
         facts = [Fact(**to_native(r["fact"])) for r in await result.data()]
+        key = (entity_id, claim.predicate, claim.context)
+        chain_before = await chain_edges(tx, *key)
 
         sources: dict[str, list[str]] = {}
         if facts:
@@ -178,17 +242,27 @@ class Worker:
                     update={"decision": plan.decision.model_copy(update={"judge": verdict})}
                 )
         await apply(plan, tx)
-        await self._after_apply(tx, plan, ep, claim, pred)
+        await self._after_apply(tx, plan, ep, claim, pred, rec)
+        return await rec.finish(tx, key, chain_before)
 
     async def _after_apply(
-        self, tx: AsyncManagedTransaction, plan: Plan, ep: Episode, claim: Claim, pred: Predicate
+        self,
+        tx: AsyncManagedTransaction,
+        plan: Plan,
+        ep: Episode,
+        claim: Claim,
+        pred: Predicate,
+        rec: Recorder,
     ) -> None:
         """In the write's transaction: link dependencies, penalise dependents, settle disputes."""
         created = plan.create[0] if plan.create else None
         if created is not None and claim.depends_on and created.status is not FactStatus.rejected:
-            await link_dependencies(tx, created.id, claim, self._registry)
-        await propagate(plan.propagate_from, tx, self._cfg)
+            linked = await link_dependencies(tx, created.id, claim, self._registry)
+            rec.add_links([(created.id, "DEPENDS_ON", t) for t in linked])
+        rec.add_plan(plan, await propagate(plan.propagate_from, tx, self._cfg))
         touched = (
             {f.id for f in plan.create} | set(plan.update) | set(plan.decision.affected_fact_ids)
         )
-        await settle_touched(tx, sorted(touched), ep=ep, claim=claim, pred=pred, cfg=self._cfg)
+        await settle_touched(
+            tx, sorted(touched), ep=ep, claim=claim, pred=pred, cfg=self._cfg, on_plan=rec.add_plan
+        )

@@ -234,3 +234,17 @@ RETURN f {.*, embedding: null} AS fact, e.name AS entity,
   [(f)-[:FROM_SOURCE]->(ep:Episode) |
      ep {.id, .source_name, .source_type, .trust, .occurred_at, .text}] AS sources
 """
+
+# --- event stream (spec 2G) -----------------------------------------------------------------
+
+FACT_VIEWS = """
+MATCH (f:Fact)-[:ABOUT]->(e:Entity) WHERE f.id IN $ids
+RETURN f {.id, .entity_id, .predicate, .value, .context, .status, .confidence,
+          .valid_from, .valid_to, .needs_review} AS f, e.name AS entity_name
+"""
+
+CHAIN_EDGES = """
+MATCH (a:Fact {entity_id: $entity_id, predicate: $predicate, context: $context})
+      -[:SUPERSEDES]->(b:Fact)
+RETURN a.id AS a, b.id AS b
+"""

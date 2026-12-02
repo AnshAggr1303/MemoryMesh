@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from app.api import admin, memory
 from app.clock import Clock, SystemClock
 from app.config import get_settings
+from app.events import EventHub
 from app.graph.db import apply_schema, make_driver
 from app.llm.client import LLMClient
 from app.llm.fakes import FakeJudge, SeedReplayExtractor
@@ -43,11 +44,16 @@ def create_app(
             ext = LLMExtractor(client, registry)
             jdg = jdg or CachingJudge(LLMJudge(client))
             emb = emb or client.embed
-        worker = Worker(driver, registry, ext, jdg, embed=emb, workers=workers or settings.workers)
+        the_clock = clock or SystemClock()
+        hub = EventHub(the_clock)
+        worker = Worker(
+            driver, registry, ext, jdg, embed=emb, events=hub, workers=workers or settings.workers
+        )
         await worker.start()
         app.state.driver = driver
         app.state.registry = registry
-        app.state.clock = clock or SystemClock()
+        app.state.clock = the_clock
+        app.state.events = hub
         app.state.worker = worker
         try:
             yield

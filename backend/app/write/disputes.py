@@ -1,6 +1,8 @@
 """Settle disputed pairs inside a transaction: by evidence (R13) after a write, or by a person."""
 
+from collections.abc import Callable
 from datetime import datetime
+from typing import Any
 
 from neo4j import AsyncManagedTransaction
 
@@ -12,10 +14,16 @@ from app.write.apply import apply
 from app.write.propagate import propagate
 from app.write.recovery import resolve_by_evidence, resolve_by_human
 
+OnPlan = Callable[[Plan, list[dict[str, Any]]], None]
 
-async def _apply_and_propagate(tx: AsyncManagedTransaction, plan: Plan, cfg: Thresholds) -> None:
+
+async def _apply_and_propagate(
+    tx: AsyncManagedTransaction, plan: Plan, cfg: Thresholds, on_plan: OnPlan | None
+) -> None:
     await apply(plan, tx)
-    await propagate(plan.propagate_from, tx, cfg)
+    rows = await propagate(plan.propagate_from, tx, cfg)
+    if on_plan is not None:
+        on_plan(plan, rows)  # lets the caller report what was applied (the event stream)
 
 
 async def settle_touched(
@@ -26,6 +34,7 @@ async def settle_touched(
     claim: Claim,
     pred: Predicate,
     cfg: Thresholds,
+    on_plan: OnPlan | None = None,
 ) -> list[Plan]:
     """R13 post-check: settle every disputed pair that the write just touched."""
     if not fact_ids:
@@ -52,7 +61,7 @@ async def settle_touched(
         )
         if plan is None:
             continue  # lead too small: both stay disputed
-        await _apply_and_propagate(tx, plan, cfg)
+        await _apply_and_propagate(tx, plan, cfg, on_plan)
         settled.update((a.id, b.id))
         done.append(plan)
     return done
@@ -64,6 +73,7 @@ async def resolve_human(
     reason: str,
     now: datetime,
     cfg: Thresholds,
+    on_plan: OnPlan | None = None,
 ) -> list[Plan]:
     """A person picks the winner of a disputed pair. LookupError: unknown fact; ValueError: the
     fact is not part of a disputed pair."""
@@ -115,6 +125,6 @@ async def resolve_human(
             reason=reason,
             created_at=now,
         )
-        await _apply_and_propagate(tx, plan, cfg)
+        await _apply_and_propagate(tx, plan, cfg, on_plan)
         plans.append(plan)
     return plans
