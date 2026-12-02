@@ -23,8 +23,8 @@ for ((i = 1; i <= MAX; i++)); do
   fi
 
   LOG=".autopilot/issue-$N.json"
-  # acceptEdits + the allow list in .claude/settings.json; hooks still guard pushes and merges.
-  claude -p "/ship-task $N" --permission-mode acceptEdits --output-format json > "$LOG"
+  # auto mode + the allow list in .claude/settings.json; hooks still guard pushes and merges.
+  claude -p "/ship-task $N" --permission-mode auto --output-format json > "$LOG"
   STATUS=$?
   jq -r '.result' "$LOG" | tail -n 30
 

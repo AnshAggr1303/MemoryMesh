@@ -28,7 +28,11 @@
       "Bash(mypy *)",
       "Bash(gh run list *)",
       "Bash(.venv/bin/mypy *)",
-      "Bash(backend/.venv/bin/mypy *)"
+      "Bash(backend/.venv/bin/mypy *)",
+      "Bash(git push *)",
+      "Bash(git -C *)",
+      "Bash(gh pr *)",
+      "Bash(git checkout *)"
     ],
     "deny": [
       "Bash(git push --force *)",
