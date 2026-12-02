@@ -248,3 +248,37 @@ MATCH (a:Fact {entity_id: $entity_id, predicate: $predicate, context: $context})
       -[:SUPERSEDES]->(b:Fact)
 RETURN a.id AS a, b.id AS b
 """
+
+# --- retrieval lists (spec 2C) ---------------------------------------------------------------
+
+VECTOR_FACTS = """
+CALL db.index.vector.queryNodes('fact_vec', $k, $qvec) YIELD node, score
+RETURN node.id AS id ORDER BY score DESC
+"""
+
+TEXT_FACTS = """
+CALL db.index.fulltext.queryNodes('fact_text', $q, {limit: $k}) YIELD node, score
+RETURN node.id AS id ORDER BY score DESC
+"""
+
+# Names come from the parser (normalised); the predicate narrows the facts when it is set.
+ENTITY_FACTS = """
+MATCH (e:Entity) WHERE e.name_norm IN $names OR any(a IN e.aliases WHERE a IN $names)
+MATCH (f:Fact {entity_id: e.id})
+WHERE $predicate IS NULL OR f.predicate = $predicate
+RETURN f.id AS id ORDER BY f.valid_from DESC, f.id
+"""
+
+# No entity named but a predicate is: every entity's facts of that predicate.
+PREDICATE_FACTS = """
+MATCH (f:Fact {predicate: $predicate})
+RETURN f.id AS id ORDER BY f.valid_from DESC, f.id
+"""
+
+EXPAND_DEPENDS = """
+MATCH (f:Fact) WHERE f.id IN $ids
+MATCH (f)-[:DEPENDS_ON*1..%d]-(g:Fact)
+RETURN DISTINCT g.id AS id
+"""
+
+SET_FACT_EMBEDDING = "MATCH (f:Fact {id: $id}) SET f.embedding = $embedding"

@@ -1,0 +1,102 @@
+"""Question -> ranked facts (spec 2F): parse, three lists, fuse, expand, filter, rank."""
+
+import logging
+import re
+from collections.abc import Awaitable, Callable
+from datetime import datetime
+from typing import Any
+
+from neo4j import AsyncDriver
+
+from app.config import THRESHOLDS, Thresholds
+from app.graph import queries
+from app.graph.convert import to_native
+from app.models import EpisodeRef, Fact, ParsedQuery, SearchQuery, SearchResult
+from app.read.parse import parse_query
+from app.read.rank import Candidate, drop_shadowed_globals, fuse, rank
+from app.registry import Registry
+from app.write.extract import JsonClient
+from app.write.resolve import normalise_name
+
+log = logging.getLogger("app.read.search")
+Embed = Callable[[str], Awaitable[list[float]]]
+
+
+def _lucene(question: str) -> str | None:
+    """Only word characters survive, so '?', ':' or quotes in a question can't break the query."""
+    terms = re.findall(r"\w+", question.lower())
+    return " OR ".join(dict.fromkeys(terms)) or None
+
+
+async def _ids(driver: AsyncDriver, query: str, **params: Any) -> list[str]:
+    records, _, _ = await driver.execute_query(query, **params)
+    return [r["id"] for r in records]
+
+
+async def search(
+    driver: AsyncDriver,
+    registry: Registry,
+    q: SearchQuery,
+    now: datetime,
+    embed: Embed | None = None,
+    client: JsonClient | None = None,
+    cfg: Thresholds = THRESHOLDS,
+) -> SearchResult:
+    names, _, _ = await driver.execute_query(queries.ENTITY_NAMES)
+    parsed = await parse_query(q, client, [r["name"] for r in names], registry, now)
+    # Explicit request fields beat the parser's guesses (the UI slider sends as_of).
+    as_of = q.as_of or parsed.as_of or now
+    context = q.context or parsed.context
+    parsed = ParsedQuery(**{**parsed.model_dump(), "as_of": as_of, "context": context})
+
+    lists: dict[str, list[str]] = {}
+    if embed is not None:
+        try:
+            qvec = await embed(q.query)
+            lists["vector"] = await _ids(driver, queries.VECTOR_FACTS, k=cfg.RETRIEVE_K, qvec=qvec)
+        except Exception as exc:  # no vector hits is a weaker search, not a failed one
+            log.warning("vector retrieval skipped: %s", exc)
+    if (text := _lucene(q.query)) is not None:
+        lists["text"] = await _ids(driver, queries.TEXT_FACTS, q=text, k=cfg.RETRIEVE_K)
+    if parsed.entities:
+        lists["entity"] = await _ids(
+            driver,
+            queries.ENTITY_FACTS,
+            names=[normalise_name(e) for e in parsed.entities],
+            predicate=parsed.predicate,
+        )
+    elif parsed.predicate is not None:
+        lists["entity"] = await _ids(driver, queries.PREDICATE_FACTS, predicate=parsed.predicate)
+    r = fuse(lists)
+
+    direct = list(r)
+    expanded: list[str] = []
+    if direct:
+        expanded = [
+            i
+            for i in await _ids(driver, queries.EXPAND_DEPENDS % cfg.EXPAND_HOPS, ids=direct)
+            if i not in r
+        ]
+
+    statuses = ["current", "historical", "disputed"] + (["stale"] if q.include_stale else [])
+    cands: list[Candidate] = []
+    if direct or expanded:
+        records, _, _ = await driver.execute_query(
+            queries.AS_OF_FILTER,
+            ids=direct + expanded,
+            statuses=statuses,
+            as_of=as_of,
+            context=context,
+            known_at=q.known_at,
+        )
+        for row in records:
+            cands.append(
+                Candidate(
+                    fact=Fact(**to_native(row["fact"])),
+                    entity_name=row["entity"],
+                    sources=[EpisodeRef(**to_native(s)) for s in row["sources"]],
+                )
+            )
+    cands = drop_shadowed_globals(cands, context)
+    ranked = rank(cands, r, as_of, registry.predicates, cfg)[: q.top_k]
+    return SearchResult(parsed=parsed, as_of=as_of, facts=ranked, answer=None)

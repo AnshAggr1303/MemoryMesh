@@ -6,6 +6,7 @@ lock, so correctness never depends on running a single worker.
 
 import asyncio
 import contextlib
+import logging
 import time
 from typing import Any, Protocol
 
@@ -25,6 +26,8 @@ from app.write.engine import decide
 from app.write.propagate import propagate
 from app.write.resolve import Embedder, resolve_entity
 from app.write.values import Judge, relation
+
+log = logging.getLogger("app.write.worker")
 
 
 class Extractor(Protocol):
@@ -178,14 +181,32 @@ class Worker:
                 ]
             )
 
-            async def work(tx: AsyncManagedTransaction) -> tuple[list[Event], list[str]]:
+            async def work(
+                tx: AsyncManagedTransaction,
+            ) -> tuple[list[Event], list[str], list[tuple[str, str]]]:
                 rec = Recorder()  # fresh per attempt: the driver may retry this function
                 events = await self._decide_and_apply(tx, ep, claim, pred, entity_id, rec)
-                return events, rec.decision_ids
+                created = [(f.id, f.text) for p, _ in rec.plans for f in p.create]
+                return events, rec.decision_ids, created
 
-            events, decision_ids = await session.execute_write(work)
+            events, decision_ids, created = await session.execute_write(work)
         self._publish(events)  # only after the commit
+        await self._embed_facts(created)
         return decision_ids
+
+    async def _embed_facts(self, created: list[tuple[str, str]]) -> None:
+        """Give new facts a vector for search. Best effort: a fact without one is still found by
+        keyword and entity, so an embedder outage must not fail the episode."""
+        if self._embed is None:
+            return
+        for fact_id, text in created:
+            try:
+                vector = await self._embed(text)
+                await self._driver.execute_query(
+                    queries.SET_FACT_EMBEDDING, id=fact_id, embedding=vector
+                )
+            except Exception as exc:
+                log.warning("fact %s not embedded: %s", fact_id, exc)
 
     async def _decide_and_apply(
         self,

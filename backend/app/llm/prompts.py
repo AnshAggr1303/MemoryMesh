@@ -6,6 +6,7 @@ so re-record (scripts/compare_extraction.py) after editing.
 
 import hashlib
 import json
+from datetime import datetime
 from typing import Any
 
 from app.models import Episode, Predicate
@@ -161,4 +162,49 @@ def judge_schema() -> dict[str, Any]:
             "reason": {"type": "string", "maxLength": 200},
         },
         "required": ["relation", "confidence", "reason"],
+    }
+
+
+PARSE_QUERY_SYSTEM = """\
+Turn a question about software services into a JSON query. Answer with JSON only.
+"""
+
+_PARSE_USER_TEMPLATE = """\
+Today is {today:%Y-%m-%d}. Known entities: {known_entities}. Predicates: {predicate_names}.
+Contexts: {contexts}.
+Question: "{question}"
+
+Rules:
+- intent: "why" if it asks why/how we know/source; "history" if it asks how something changed
+  or for all versions; otherwise "value".
+- as_of: the date the question is about ("in February" -> the 15th of that month,
+  "last week" -> 7 days before today), as YYYY-MM-DD; null means now.
+- context: only if an environment is named; otherwise null.
+- entities: only names from the known entities; predicate: only a name from the predicates.
+"""
+
+
+def build_parse_user(
+    question: str, today: datetime, known_entities: list[str], registry: Registry
+) -> str:
+    return _PARSE_USER_TEMPLATE.format(
+        today=today,
+        known_entities=", ".join(known_entities) if known_entities else "(none)",
+        predicate_names=", ".join(registry.predicates),
+        contexts=", ".join(registry.contexts),
+        question=question.replace('"', "'"),
+    )
+
+
+def parse_schema(registry: Registry) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "entities": {"type": "array", "items": {"type": "string"}},
+            "predicate": {"type": ["string", "null"], "enum": [*registry.predicates, None]},
+            "intent": {"type": "string", "enum": ["value", "history", "why"]},
+            "as_of": {"type": ["string", "null"], "description": "YYYY-MM-DD"},
+            "context": {"type": ["string", "null"], "enum": [*registry.contexts, None]},
+        },
+        "required": ["entities", "predicate", "intent", "as_of", "context"],
     }
