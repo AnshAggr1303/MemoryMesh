@@ -286,3 +286,16 @@ def test_a_category_with_one_seed_shows_n_equals_1_and_no_sd() -> None:
     row = next(ln for ln in _section(text, "held-out seeds").splitlines() if "| dependency |" in ln)
     cell = row.split("|")[2]
     assert "n=1" in cell and "±" not in cell, cell
+
+
+@pytest.mark.case("MULTISEED-DEV-ONLY-REPORT")
+def test_a_report_with_no_held_out_seeds_says_so_and_has_no_held_out_group() -> None:
+    from multiseed import render_multiseed  # type: ignore[import-not-found]
+
+    text = render_multiseed([seed_result(1337), seed_result(7)], [], meta())
+    method = _section(text, "Method")
+    assert "not been run yet" in method, "say plainly that the held-out run is still to come"
+    assert "never run before" not in method, "no freeze claim without a held-out run"
+    assert not re.search(r"^## [^\n]*held-out seeds \(", text, re.M | re.I), "no held-out group"
+    assert re.search(r"^## [^\n]*dev seeds", text, re.M | re.I)
+    assert "Reading this" in text and "abc1234def5678" in text

@@ -1206,6 +1206,12 @@ GEN-DEPENDENCY-QUESTIONS-DISTINCT-SERVICES:
   given: "a small world with fewer dependency services than dependency questions wanted"
   when: "questions are generated"
   then: "the current dependency questions never repeat a service"
+MULTISEED-DEV-ONLY-REPORT:
+  task: "4.4"
+  kind: edge
+  given: "a run with dev seeds and no held-out seeds (the held-out run is a later step)"
+  when: "the CLI parses its arguments and the report is rendered"
+  then: "--heldout is optional; the report has the dev group, says plainly that the held-out seeds have not been run yet, and has no held-out tables or freeze claim"
 GEN-HARNESS-RUNS:
   task: "4.4"
   kind: integration

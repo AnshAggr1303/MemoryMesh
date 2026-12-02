@@ -45,3 +45,11 @@ def test_the_constants_name_the_dev_and_held_out_seeds() -> None:
 
     assert tuple(multiseed.DEV_SEEDS) == (1337, 7, 42)
     assert tuple(multiseed.HELDOUT_SEEDS) == (2027, 99, 555)
+
+
+@pytest.mark.case("MULTISEED-DEV-ONLY-REPORT")
+def test_heldout_is_optional_and_defaults_to_no_seeds() -> None:
+    from multiseed import parse_args  # type: ignore[import-not-found]
+
+    args = parse_args(["--dev", "1337,7"])
+    assert args.dev == [1337, 7] and args.heldout == []

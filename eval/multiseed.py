@@ -187,6 +187,12 @@ def _group(title: str, results: list[SeedResult]) -> list[str]:
 
 def _freeze_lines(held_seeds: str, meta: dict[str, Any]) -> list[str]:
     commit = f"`{meta['freeze_commit']}`"
+    if not held_seeds:  # the held-out run is a later step; nothing to claim yet
+        return [
+            "- **Held-out seeds**: have not been run yet. They are run once, after the generator "
+            "is frozen, and reported separately.",
+            f"- Commit at the time of this run (not a freeze): {commit}",
+        ]
     if meta.get("frozen", True):
         return [
             f"- **Held-out seeds** ({held_seeds}): never run before the generator was frozen.",
@@ -222,7 +228,8 @@ def render_multiseed(dev: list[SeedResult], heldout: list[SeedResult], meta: dic
         "",
     ]
     lines += _group("Dev seeds", dev)
-    lines += _group("Held-out seeds", heldout)
+    if heldout:
+        lines += _group("Held-out seeds", heldout)
     lines += ["## Reading this", ""]
     lines += [f"- {n}" for n in meta["notes"]]
     lines += ["", "Reproduce:", "", f"`{meta['reproduce']}`"]
@@ -253,7 +260,7 @@ def _seeds(text: str) -> list[int]:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--dev", type=_seeds, required=True)
-    ap.add_argument("--heldout", type=_seeds, required=True)
+    ap.add_argument("--heldout", type=_seeds, default=[], help="omit until the freeze")
     ap.add_argument("--services", type=int, default=20)
     ap.add_argument("--days", type=int, default=180)
     ap.add_argument("--questions", type=int, default=40)
@@ -321,7 +328,7 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
             print(f"seed {seed} ({group}): {result.requests} LLM requests")
     assert first is not None
     frozen = is_frozen()
-    notes = ([FROZEN_NOTE] if frozen else []) + NOTES
+    notes = ([FROZEN_NOTE] if frozen and args.heldout else []) + NOTES
     if args.notes_file:
         notes += [ln.strip() for ln in args.notes_file.read_text().splitlines() if ln.strip()]
     meta = {
@@ -333,9 +340,11 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
         "llm_model": first.config.llm_model,
         "embed_model": first.config.embed_model,
         "notes": notes,
-        "reproduce": "python eval/multiseed.py "
-        f"--dev {','.join(map(str, args.dev))} --heldout {','.join(map(str, args.heldout))} "
-        f"--services {args.services} --days {args.days} --questions {args.questions}",
+        "reproduce": (
+            f"python eval/multiseed.py --dev {','.join(map(str, args.dev))} "
+            + (f"--heldout {','.join(map(str, args.heldout))} " if args.heldout else "")
+            + f"--services {args.services} --days {args.days} --questions {args.questions}"
+        ),
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render_multiseed(results["dev"], results["heldout"], meta))
