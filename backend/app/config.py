@@ -75,6 +75,12 @@ class Thresholds:
     LLM_RATE_LIMIT_CAP_S: float = 30.0  # longest single computed wait
     LLM_RATE_LIMIT_BUDGET_S: float = 60.0  # total time spent waiting; a longer hint gives up
     EMBED_DIM: int = 768  # must match the vector indexes in schema.cypher
+    RRF_K: int = 60  # reciprocal-rank-fusion constant (spec 2F)
+    RANK_EXPANSION_R: float = 0.3  # relevance of a fact reached only by DEPENDS_ON expansion
+    RANK_DISPUTED_FACTOR: float = 0.9  # a disputed fact ranks a little lower, never disappears
+    RANK_CONF_FLOOR: float = 0.5  # a relevant low-confidence fact is ranked lower, not erased
+    EXPAND_HOPS: int = 2  # DEPENDS_ON hops followed from the direct hits
+    RETRIEVE_K: int = 50  # per list; time filtering happens afterwards, so leave room (spec 2C)
     EVENT_BUFFER: int = 2000  # events kept for Last-Event-ID replay (spec 2G)
     SSE_KEEPALIVE_S: float = 15.0  # idle gap before a keepalive comment, so proxies stay open
     WAIT_POLL_S: float = 0.05  # how often wait_done re-reads an episode's status
