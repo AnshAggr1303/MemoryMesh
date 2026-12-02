@@ -3,12 +3,16 @@
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from neo4j import AsyncManagedTransaction
 from pydantic import BaseModel, Field
 
 from app.config import THRESHOLDS
-from app.graph import episodes
-from app.models import EpisodeIn
+from app.events import SSE_KEEPALIVE, sse_frame
+from app.graph import episodes, queries
+from app.models import EpisodeIn, Plan
 from app.write.disputes import resolve_human
+from app.write.emit import Recorder, chain_edges
 from app.write.ingest import ingest
 
 router = APIRouter(prefix="/memory")
@@ -21,6 +25,17 @@ async def add(body: EpisodeIn, request: Request, wait: bool = False) -> dict[str
         raise HTTPException(503, "No extractor configured: set USE_FAKES=1 or add an LLM client")
     episode, created = await ingest(state.driver, body, state.clock, state.registry)
     if created:
+        state.events.publish(
+            "episode.received",
+            {
+                "episode_id": episode.id,
+                "source_name": episode.source_name,
+                "source_type": episode.source_type,
+                "trust": episode.trust,
+                "occurred_at": episode.occurred_at.isoformat(),
+                "text_preview": episode.text[:80],
+            },
+        )
         state.worker.submit(episode.id)
     if wait:
         await state.worker.wait_done(episode.id, THRESHOLDS.ADD_WAIT_TIMEOUT_S)
@@ -53,15 +68,27 @@ async def resolve(body: ResolveIn, request: Request) -> dict[str, Any]:
     """A person settles a disputed pair: the winner returns to current, the loser is rejected."""
     state = request.app.state
     now = state.clock.now()
+
+    async def work(tx: AsyncManagedTransaction) -> tuple[list[Plan], list[Any]]:
+        rec = Recorder()  # fresh per attempt: the driver may retry this function
+        result = await tx.run(queries.GET_FACT_KEY, id=body.winner_fact_id)
+        row = await result.single()
+        # An unknown fact never reaches the empty key: resolve_human raises LookupError first.
+        key = (row["entity_id"], row["predicate"], row["context"]) if row else ("", "", "")
+        before = await chain_edges(tx, *key)
+        done = await resolve_human(
+            tx, body.winner_fact_id, body.reason, now, THRESHOLDS, on_plan=rec.add_plan
+        )
+        return done, await rec.finish(tx, key, before)
+
     try:
         async with state.driver.session() as session:
-            plans = await session.execute_write(
-                resolve_human, body.winner_fact_id, body.reason, now, THRESHOLDS
-            )
+            plans, events = await session.execute_write(work)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
+    state.events.publish_all(events)  # after the commit
     plan = plans[0]
     return {
         "decision": plan.decision.model_dump(mode="json"),
@@ -69,3 +96,26 @@ async def resolve(body: ResolveIn, request: Request) -> dict[str, Any]:
         "winner_id": body.winner_fact_id,
         "loser_id": next(i for i in plan.decision.affected_fact_ids if i != body.winner_fact_id),
     }
+
+
+@router.get("/events")
+async def events(request: Request, last_event_id: int | None = None) -> StreamingResponse:
+    """Server-sent events (spec 2G). A reconnect names its last seq in `Last-Event-ID`."""
+    header = request.headers.get("last-event-id")
+    last = last_event_id
+    if header is not None:
+        try:
+            last = int(header)
+        except ValueError:
+            pass  # an unparseable id is the same as none: live only
+    hub = request.app.state.events
+
+    async def frames() -> Any:
+        async for event in hub.stream(last):
+            yield SSE_KEEPALIVE if event is None else sse_frame(event)
+
+    return StreamingResponse(
+        frames(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

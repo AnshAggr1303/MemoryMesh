@@ -75,6 +75,8 @@ class Thresholds:
     LLM_RATE_LIMIT_CAP_S: float = 30.0  # longest single computed wait
     LLM_RATE_LIMIT_BUDGET_S: float = 60.0  # total time spent waiting; a longer hint gives up
     EMBED_DIM: int = 768  # must match the vector indexes in schema.cypher
+    EVENT_BUFFER: int = 2000  # events kept for Last-Event-ID replay (spec 2G)
+    SSE_KEEPALIVE_S: float = 15.0  # idle gap before a keepalive comment, so proxies stay open
     WAIT_POLL_S: float = 0.05  # how often wait_done re-reads an episode's status
 
 

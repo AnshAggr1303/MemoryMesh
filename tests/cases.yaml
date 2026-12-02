@@ -566,6 +566,96 @@ EVT-DECISION-PAYLOAD:
   given: "the E6 decision"
   when: "decision.made is emitted"
   then: "payload has type REJECT, rule_id R6, gap 0.44, decided_by rule"
+EVT-BUFFER-CAP:
+  task: "3.4"
+  kind: edge
+  given: "an EventHub with a small buffer"
+  when: "more events than the buffer size are published"
+  then: "only the last size events remain and head keeps counting"
+EVT-LIVE-STREAM:
+  task: "3.4"
+  kind: rule
+  given: "a stream waiting for events"
+  when: "events are published"
+  then: "they are yielded in publish order"
+EVT-KEEPALIVE:
+  task: "3.4"
+  kind: edge
+  given: "an idle stream"
+  when: "keepalive_s passes with nothing to send"
+  then: "the stream yields None (a keepalive comment frame)"
+EVT-SSE-FRAME:
+  task: "3.4"
+  kind: rule
+  given: "an event"
+  when: "it is framed for SSE"
+  then: "frame is id/event/data lines plus a blank line; envelope at is ISO-8601 UTC ending in Z"
+EVT-LIVE-ONLY-WITHOUT-LAST-ID:
+  task: "3.4"
+  kind: edge
+  given: "buffered events and a client with no Last-Event-ID"
+  when: "it connects"
+  then: "it receives only events published after it connected"
+EVT-ENDPOINT-LAST-EVENT-ID:
+  task: "3.4"
+  kind: api
+  given: "GET /memory/events"
+  when: "Last-Event-ID header or last_event_id query is sent, or the value is unparseable"
+  then: "stream headers are SSE; header or query sets the reconnect point; a bad value is treated as absent"
+EVT-SEED-ALL-TYPES:
+  task: "3.4"
+  kind: golden
+  given: "a seed replay"
+  when: "events are read"
+  then: "every event type appears except episode.failed"
+EVT-EPISODE-LIFECYCLE:
+  task: "3.4"
+  kind: rule
+  given: "a seed replay"
+  when: "events are read"
+  then: "each episode.received precedes its episode.done and done lists the episode's decision ids"
+EVT-FACT-STATE-IS-FINAL:
+  task: "3.4"
+  kind: rule
+  given: "a seed replay"
+  when: "the last fact.upserted of each fact is compared to the stored fact"
+  then: "they are equal, and each FactView has exactly the documented keys"
+EVT-FAILED-EPISODE:
+  task: "3.4"
+  kind: edge
+  given: "an extractor that raises"
+  when: "an episode is added"
+  then: "episode.failed carries the error text and no episode.done is emitted"
+EVT-HUMAN-RESOLVE-EVENTS:
+  task: "3.4"
+  kind: api
+  given: "a disputed pair"
+  when: "POST /memory/resolve"
+  then: "decision.made (RESOLVE, HUMAN, human), fact.upserted for both facts and dispute.resolved are published"
+EVT-DUPLICATE-ADD-NO-RECEIVED:
+  task: "3.4"
+  kind: edge
+  given: "an episode already added"
+  when: "the same content is added again"
+  then: "no second episode.received is emitted"
+EVT-E11-DECISIONS-AND-DISPUTE:
+  task: "3.4"
+  kind: golden
+  given: "a seed replay"
+  when: "E11 is added"
+  then: "decision.made DUPLICATE R3 then RESOLVE R13, then dispute.resolved"
+EVT-EDGE-CREATED-ONCE-PER-TRANSACTION:
+  task: "3.4"
+  kind: edge
+  given: "a seed replay, where E3 supersedes 3.10 with 3.11 (R11)"
+  when: "the events of one claim's transaction are read"
+  then: "no (from, to, type) edge appears twice in its edge.created events, SUPERSEDES included"
+EVT-LAST-ID-AHEAD-OF-HEAD:
+  task: "3.4"
+  kind: edge
+  given: "a client whose Last-Event-ID is larger than the hub's head (the server restarted and numbering began again)"
+  when: "it reconnects"
+  then: "it is replayed the whole buffer instead of waiting silently for seq to pass its old number"
 
 # ---------- 4.x read ----------
 READ-RRF-NORMALISED:
