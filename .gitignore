@@ -13,3 +13,4 @@ node_modules/
 *.egg-info/
 .DS_Store
 eval/generated/
+eval/cache/

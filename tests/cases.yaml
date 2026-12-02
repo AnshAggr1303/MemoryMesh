@@ -1170,6 +1170,48 @@ GEN-SAME-DAY-STAYS-DISPUTED:
   given: "a planted same-day contradiction"
   when: "labels and sources are read"
   then: "the two claims are within RESOLVE_GAP of each other (R13 must not settle them at once), and the later corroboration lifts the winner at least RESOLVE_GAP above the loser"
+GEN-DEPENDENCY-ENGINE-FLAG:
+  task: "4.4"
+  kind: api
+  given: "a generated world replayed through the app, where each verified_compatible fact depends on the service's python value"
+  when: "the graph is read"
+  then: "the dependent fact is needs_review exactly when its service's python key has a later change (the truth the question's expected_caveat is derived from)"
+MULTISEED-SEEDS-DISJOINT:
+  task: "4.4"
+  kind: edge
+  given: "a seed listed in both --dev and --heldout"
+  when: "the multi-seed CLI parses its arguments"
+  then: "it refuses with exit status 2 before any run, so a held-out seed can never also be a dev seed"
+MULTISEED-HELDOUT-SEEDS-PROTECTED:
+  task: "4.4"
+  kind: edge
+  given: "the held-out seeds 2027, 99, 555 and the dev seeds 1337, 7, 42"
+  when: "the CLI is asked to run a held-out seed as a dev seed, or a dev seed as held-out"
+  then: "it refuses with exit status 2 before any run"
+MULTISEED-FREEZE-STATUS:
+  task: "4.4"
+  kind: rule
+  given: "a working tree with uncommitted changes under eval/ or backend/app"
+  when: "the report is rendered"
+  then: "the Method section says UNFROZEN and does not claim that held-out seeds were never run before the freeze; a clean tree keeps the freeze claim and the commit hash"
+MULTISEED-SINGLE-SEED-NO-SD:
+  task: "4.4"
+  kind: edge
+  given: "a group with a single seed in a category"
+  when: "the cell is rendered"
+  then: "it shows n=1 and no standard deviation, so one run does not look certain"
+GEN-DEPENDENCY-QUESTIONS-DISTINCT-SERVICES:
+  task: "4.4"
+  kind: edge
+  given: "a small world with fewer dependency services than dependency questions wanted"
+  when: "questions are generated"
+  then: "the current dependency questions never repeat a service"
+MULTISEED-DEV-ONLY-REPORT:
+  task: "4.4"
+  kind: edge
+  given: "a run with dev seeds and no held-out seeds (the held-out run is a later step)"
+  when: "the CLI parses its arguments and the report is rendered"
+  then: "--heldout is optional; the report has the dev group, says plainly that the held-out seeds have not been run yet, and has no held-out tables or freeze claim"
 GEN-HARNESS-RUNS:
   task: "4.4"
   kind: integration
@@ -1182,6 +1224,72 @@ GEN-REPLAY-EXTRACTOR:
   given: "SeedReplayExtractor with explicit generated claims and timeline"
   when: "extracting a generated episode"
   then: "it replays the generated claims; with no arguments it still replays the seed"
+GEN-QUESTION-MIX:
+  task: "4.4"
+  kind: rule
+  given: "the default world (20 services, 180 days, 40 questions)"
+  when: "questions are generated"
+  then: "the categories are asked in the weighted mix current 20%, as-of 25%, context 10%, conflict 20%, backfill 10%, dependency 15% (8/10/4/8/4/6); current is at most 25% of the questions, also in a 3-service world with the default question count; no category exceeds its weight in other worlds"
+GEN-DEPENDENCY-EPISODES:
+  task: "4.4"
+  kind: rule
+  given: "a generated world"
+  when: "the planted dependency episodes are read"
+  then: "about 60% of services have one episode '{lib} verified on {service} prod; relies on Python {value}.' labelled NEW/R0 (planted dependency), claim verified_compatible/prod with depends_on the service's runs_python value current that day and exact-substring evidence, placed 14-18 days after a non-refined python change with at least 20 days of room; truth.yaml has <service>/verified_compatible/prod with one open interval from that day; the question count never changes these episodes"
+GEN-DEPENDENCY-CAVEAT-EXPECTATION:
+  task: "4.4"
+  kind: rule
+  given: "a current dependency question for a service"
+  when: "its expectation is read"
+  then: "expected_caveat is needs_review exactly when the service's runs_python key has a later change than the verification day, absent otherwise; as-of dependency questions and other categories never carry it; both outcomes occur in the default world"
+GEN-DEPENDENCY-QUESTIONS:
+  task: "4.4"
+  kind: rule
+  given: "generated dependency questions"
+  when: "checked against the truth"
+  then: "key is <service>/verified_compatible/prod; current asks 'Is {lib} still verified on {service} prod?' expecting the library; as-of before the verification day (more than 1 day away) expects null, after it (more than 1 day away) expects the library; the templates file has sections for every category"
+GEN-BACKFILL-QUESTIONS:
+  task: "4.4"
+  kind: rule
+  given: "a late correction describing the interval [a, b) with value X"
+  when: "a backfill question is generated for its key"
+  then: "it is an as-of question with as_of = a + 2 days (2 days from both change points) and expected_value X, the corrected value, which differs from the value around it"
+MULTISEED-AGGREGATE:
+  task: "4.4"
+  kind: rule
+  given: "hand-made per-seed results with known pass counts, a seed that answered nothing for a category, errored questions and a single seed"
+  when: "aggregate is computed"
+  then: "per category and system the per-seed pass rate is passed/answered with mean, sample sd (n-1; 0.0 for one value), min and max; a seed with answered 0 is skipped, never 0%; errored questions are excluded from the rate; the planted-decision match rate is aggregated the same way per kind"
+MULTISEED-REPORT-LAYOUT:
+  task: "4.4"
+  kind: rule
+  given: "dev and held-out SeedResults and meta"
+  when: "render_multiseed runs"
+  then: "deterministic Markdown without timestamps: a title, Method, per group a Question answering table (rows current, as-of, context, conflict, backfill, dependency, overall; columns MemoryMesh and baseline; cells 'mean% ± sd (min-max)' with per-seed passed/answered), one errored line, caveat recall and stale-answer lines per system, a Decision match (planted vs actual) table, a Reading this section with the notes, and the exact reproduce command"
+MULTISEED-LABELS-DEV-HELDOUT:
+  task: "4.4"
+  kind: rule
+  given: "dev seeds 1337, 7, 42 and held-out seeds"
+  when: "the report is rendered"
+  then: "the Method section labels 'dev seeds' (developed against) and 'held-out seeds' (never run before the generator was frozen), lists them, states the freeze commit, world size, models and the sample sd definition; the two groups are reported separately"
+MULTISEED-REPORT-ONLY:
+  task: "4.4"
+  kind: rule
+  given: "a multi-seed run"
+  when: "it finishes"
+  then: "only the report is written (plus per-seed caches under --cache-dir): the generated worlds live in a temp dir and nothing under eval/ or the repo's git status changes"
+MULTISEED-REPRODUCIBLE:
+  task: "4.4"
+  kind: rule
+  given: "a multi-seed run and a second run on the same cache dir"
+  when: "the second run executes"
+  then: "it makes 0 transport calls and writes a byte-identical report"
+HARNESS-EXECUTE-RETURNS-RESULT:
+  task: "4.4"
+  kind: integration
+  given: "harness.execute(args, transport) on a generated set and on the seed set"
+  when: "it runs"
+  then: "it returns the EvalResult (planted set for generated sets, None for the seed) without writing the report; main's file is byte-identical to render_results(execute(...))"
 DB-SCHEMA-FILE-IDEMPOTENT-STATEMENTS:
   task: "1.1"
   kind: unit

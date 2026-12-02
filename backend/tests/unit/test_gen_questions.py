@@ -8,8 +8,9 @@ import pytest
 from eval_helpers import seed_questions
 from gen_helpers import START, World, d, default_world
 
-CATEGORIES = {"current", "as-of", "context", "conflict"}
+CATEGORIES = {"current", "as-of", "context", "conflict", "backfill", "dependency"}
 SEED_KEYS = {"id", "type", "category", "question", "as_of", "expected_value", "key"}
+ALLOWED = SEED_KEYS | {"expected_caveat"}
 REQUIRED = {"id", "type", "category", "question", "expected_value", "key"}
 CONFLICT_KINDS = {"stale_low_trust", "late_correction", "same_day_contradiction", "refinement"}
 
@@ -77,11 +78,12 @@ def test_questions_use_the_seed_keys_and_valid_categories() -> None:
     seed_keys = {k for q in seed_questions() for k in q}
     assert SEED_KEYS <= seed_keys | SEED_KEYS  # the allowed set is the seed's value keys
     for q in w.questions:
-        assert REQUIRED <= set(q) <= SEED_KEYS, f"{q['id']}: keys {sorted(q)}"
+        assert REQUIRED <= set(q) <= ALLOWED, f"{q['id']}: keys {sorted(q)}"
         assert q["category"] in CATEGORIES, f"{q['id']}: category {q['category']}"
         assert q["key"] in w.truth, f"{q['id']}: key not in truth"
-        assert (q["type"] == "as_of") == ("as_of" in q) == (q["category"] == "as-of")
-    assert {q["category"] for q in w.questions} == CATEGORIES, "all four categories are asked"
+        assert (q["type"] == "as_of") == ("as_of" in q)
+        assert q["category"] != "as-of" or q["type"] == "as_of"
+    assert {q["category"] for q in w.questions} == CATEGORIES, "all six categories are asked"
 
 
 @pytest.mark.case("GEN-QUESTIONS-FORMAT")

@@ -198,14 +198,14 @@ def _planted(labels_file: Path, actual: dict[str, list[str]]) -> dict[str, Any]:
     }
 
 
-def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
+def execute(args: argparse.Namespace, transport: Any = None) -> EvalResult | None:
+    """Everything a run does except writing the report; None when ingestion failed."""
     from fastapi.testclient import TestClient
 
     from app.clock import FixedClock
     from app.config import Settings
     from app.seed import load_timeline, load_timeline_file
 
-    args = parse_args(argv)
     prepare_cache(args.cache)
     overrides: dict[str, Any] = {"gemini_api_key": None} if (args.offline or transport) else {}
     settings = Settings(llm_cache_path=args.cache, **overrides)
@@ -224,9 +224,7 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
     actual: dict[str, list[str]] = {}
     with TestClient(_build_graph(args, cfg, tracker, clock)) as api:
         for ep in episodes:
-            clock.t = (
-                ep.occurred_at
-            )  # recorded_at follows the simulated clock, like the golden replay
+            clock.t = ep.occurred_at  # recorded_at follows the simulated clock
             r = api.post(
                 "/memory/add?wait=true",
                 json={
@@ -238,7 +236,7 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
             )
             if r.status_code != 200 or r.json()["status"] != "done":
                 print(f"ingest of {ep.id} failed: {r.text[:300]}", file=sys.stderr)
-                return 1
+                return None
             actual[ep.id] = [d["type"] for d in r.json()["decisions"]]
         clock.t = cfg.now  # "now" for the questions is the eval's fixed today
         systems = {
@@ -254,13 +252,21 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
         if generated:
             result.planted = _planted(args.gen_dir / "labels.yaml", actual)
             result.reproduce = f"python eval/harness.py --set generated --gen-dir {args.gen_dir}"
+    result.requests = tracker.network_calls
+    return result
 
+
+def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
+    args = parse_args(argv)
+    result = execute(args, transport)
+    if result is None:
+        return 1
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render_results(result))
-    errored = sum(r.runs[s].status == "errored" for r in result.results for s in systems)
+    errored = sum(r.runs[s].status == "errored" for r in result.results for s in r.runs)
     print(
         f"wrote {args.out}: {len(result.results)} questions, {errored} errored runs, "
-        f"{tracker.network_calls} LLM requests"
+        f"{result.requests} LLM requests"
     )
     return 0
 

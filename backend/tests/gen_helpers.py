@@ -22,6 +22,7 @@ KINDS = [
     "same_day_contradiction",
     "refinement",
     "staging",
+    "dependency",
 ]
 # Spec 3.4 fractions of changes; staging has no fraction.
 RATES = {
