@@ -1,0 +1,13 @@
+# Question templates for generated worlds (task 4.4), separate from the episode templates.
+# Placeholders: {service} {tech} {context} {date}.
+current:
+  - "What {tech} version does {service} run in {context}?"
+  - "Which {tech} is {service} running in {context} right now?"
+as-of:
+  - "What {tech} did {service} {context} run on {date}?"
+  - "Which {tech} version was {service} running in {context} on {date}?"
+context:
+  - "What {tech} does {service} run in staging?"
+conflict:
+  - "What {tech} version does {service} run in {context}?"
+  - "Which {tech} is {service} currently on in {context}?"

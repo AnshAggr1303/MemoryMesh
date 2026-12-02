@@ -90,10 +90,24 @@ def render_results(result: EvalResult) -> str:
     lines.append(
         f"**caveat recall**: MemoryMesh {caveat('memorymesh')} · baseline {caveat('baseline')}"
     )
+    if result.planted:
+        lines += ["", "## Planted decisions", ""]
+        lines.append(
+            "The generator wrote the expected decision of each planted episode from the rule table,"
+        )
+        lines.append("not by running the engine; a mismatch is a finding about the engine.")
+        lines.append("")
+        for kind, (got, total) in sorted(result.planted["kinds"].items()):
+            lines.append(f"**{kind}**: matched {got}/{total}")
+        got, total = result.planted["overall"]
+        lines.append(f"**overall**: matched {got}/{total}")
+        for eid, kind, want, actual in result.planted["mismatches"][:20]:
+            lines.append(f"- {eid} ({kind}): expected {want}, got {actual}")
+    reproduce = result.reproduce or f"python eval/harness.py --set seed --ingest {result.ingest}"
     lines += [
         "",
         "Reproduce (the second run on the same cache makes no LLM calls and gives this same file):",
         "",
-        f"`python eval/harness.py --set seed --ingest {result.ingest}`",
+        f"`{reproduce}`",
     ]
     return "\n".join(lines) + "\n"

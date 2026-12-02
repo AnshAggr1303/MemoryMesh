@@ -1158,6 +1158,18 @@ GEN-CLI-WRITES-FILES:
   given: "main(['--seed','1337','--services','3','--days','40','--questions','8','--out',dir])"
   when: "run"
   then: "the five yaml files are written to dir, with at most 8 questions"
+GEN-LABEL-REVIVAL:
+  task: "4.4"
+  kind: edge
+  given: "a planted stale claim was rejected, and a later real change on the same key goes back to that value from another source (rule R5)"
+  when: "labels are read"
+  then: "that change is labelled REVIVE/R5, not SUPERSEDE/R11; no other base change is"
+GEN-SAME-DAY-STAYS-DISPUTED:
+  task: "4.4"
+  kind: edge
+  given: "a planted same-day contradiction"
+  when: "labels and sources are read"
+  then: "the two claims are within RESOLVE_GAP of each other (R13 must not settle them at once), and the later corroboration lifts the winner at least RESOLVE_GAP above the loser"
 GEN-HARNESS-RUNS:
   task: "4.4"
   kind: integration

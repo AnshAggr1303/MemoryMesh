@@ -73,14 +73,79 @@ def test_each_planted_kind_gets_its_types_and_rules(kind: str) -> None:
         assert _pair(w.labels[i]) == want, f"{i} ({kind}): expected {want}"
 
 
+def _rejected_values(w: Any, key: str, before: Any) -> set[str]:
+    """Values of earlier planted stale claims on the key: the rejected facts R5 can revive."""
+    return {
+        w.claim_of(i)["object"]
+        for i in w.ids("stale_low_trust")
+        if w.key_of(i) == key and w.order(i) < before
+    }
+
+
 @pytest.mark.case("GEN-LABEL-RULES")
 def test_base_episodes_are_new_for_the_first_fact_of_a_key_and_supersede_for_a_change() -> None:
     w = default_world()
     seen: set[str] = set()
     for i in w.ids("base"):  # labels are in episode order
+        if _pair(w.labels[i]) == (["REVIVE"], ["R5"]):
+            continue  # a revival is checked by GEN-LABEL-REVIVAL
         want = BASE[1] if w.key_of(i) in seen else BASE[0]
         assert _pair(w.labels[i]) == want, f"{i}: first fact of a key is NEW R0, a change R11"
         seen.add(w.key_of(i))
+
+
+@pytest.mark.case("GEN-LABEL-REVIVAL")
+def test_a_change_back_to_a_rejected_value_is_labelled_revive_and_only_then() -> None:
+    w = default_world()
+    revivals = [i for i in w.ids("base") if _pair(w.labels[i]) == (["REVIVE"], ["R5"])]
+    assert revivals, "the default world should contain a revival to label"
+    for i in w.ids("base"):
+        rejected = _rejected_values(w, w.key_of(i), w.order(i))
+        back_to_rejected = w.claim_of(i)["object"] in rejected
+        is_first = not [
+            b for b in w.ids("base") if w.key_of(b) == w.key_of(i) and w.order(b) < w.order(i)
+        ]
+        labelled = _pair(w.labels[i]) == (["REVIVE"], ["R5"])
+        assert labelled == (back_to_rejected and not is_first), (
+            f"{i}: revive label must match 'goes back to a rejected value'"
+        )
+
+
+@pytest.mark.case("GEN-SAME-DAY-STAYS-DISPUTED")
+def test_the_two_sides_of_a_same_day_dispute_are_within_resolve_gap_until_the_corroboration() -> (
+    None
+):
+    from app.config import THRESHOLDS
+    from app.registry import load_registry
+
+    w = default_world()
+    trust = load_registry().trust
+    disputes = [i for i in w.ids("same_day_contradiction") if w.labels[i]["rules"] == ["R10"]]
+    assert disputes
+    for dis in disputes:
+        key = w.key_of(dis)
+        winner_src = max(
+            (b for b in w.ids("base") if w.key_of(b) == key and w.order(b) < w.order(dis)),
+            key=w.order,
+        )
+        t_win, t_lose = (
+            trust[w.by_id[winner_src]["source_type"]],
+            trust[w.by_id[dis]["source_type"]],
+        )
+        assert abs(t_win - t_lose) < THRESHOLDS.RESOLVE_GAP, (
+            f"{dis}: R13 would settle the dispute at once (gap {abs(t_win - t_lose):.2f})"
+        )
+        corroborator = next(
+            r for r in w.ids("same_day_contradiction")
+            if w.labels[r]["rules"] == ["R3", "R13"]
+            and w.key_of(r) == key
+            and w.order(r) > w.order(dis)
+        )  # fmt: skip
+        t_cor = trust[w.by_id[corroborator]["source_type"]]
+        boosted = 1 - (1 - t_win) * (1 - t_cor)
+        assert boosted - t_lose >= THRESHOLDS.RESOLVE_GAP - THRESHOLDS.GAP_EPS, (
+            f"{dis}: the corroboration does not lift the winner {THRESHOLDS.RESOLVE_GAP} above"
+        )
 
 
 @pytest.mark.case("GEN-LABEL-RULES")
