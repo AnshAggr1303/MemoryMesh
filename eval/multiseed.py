@@ -25,6 +25,9 @@ CATEGORIES = ["current", "as-of", "context", "conflict", "backfill", "dependency
 DEFAULT_OUT = ROOT / "eval" / "results_multiseed.md"
 DEFAULT_CACHE_DIR = ROOT / "eval" / "cache" / "multiseed"
 LABELS = {"memorymesh": "MemoryMesh", "baseline": "baseline"}
+DEV_SEEDS = (1337, 7, 42)  # the seeds the generator and the rules were developed against
+HELDOUT_SEEDS = (2027, 99, 555)  # run only after the freeze, and only as held-out
+WATCHED = ("eval", "backend/app")  # a change here after the freeze invalidates the freeze
 
 
 @dataclass
@@ -50,6 +53,15 @@ class Stat:
 class Aggregate:
     qa: dict[str, dict[str, Stat]] = field(default_factory=dict)
     planted: dict[str, Stat] = field(default_factory=dict)
+
+
+def is_frozen(root: Path = ROOT) -> bool:
+    """True when nothing under eval/ or backend/app has uncommitted (or untracked) changes."""
+    out = subprocess.run(
+        ["git", "status", "--porcelain", "--", *WATCHED],
+        cwd=root, capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    return not out.strip()
 
 
 def rates(pairs: list[tuple[int, int]]) -> list[float]:
@@ -102,6 +114,8 @@ def _pct(x: float) -> str:
 def _cell(stat: Stat | None, per_seed: list[str]) -> str:
     if stat is None:
         return "n/a"
+    if stat.n == 1:  # one run says nothing about spread
+        return f"{_pct(stat.mean)} (n=1) · {', '.join(per_seed)}"
     return (
         f"{_pct(stat.mean)} ± {_pct(stat.sd)} ({_pct(stat.min)}-{_pct(stat.max)})"
         f" · {', '.join(per_seed)}"
@@ -171,6 +185,21 @@ def _group(title: str, results: list[SeedResult]) -> list[str]:
     return lines
 
 
+def _freeze_lines(held_seeds: str, meta: dict[str, Any]) -> list[str]:
+    commit = f"`{meta['freeze_commit']}`"
+    if meta.get("frozen", True):
+        return [
+            f"- **Held-out seeds** ({held_seeds}): never run before the generator was frozen.",
+            f"- Freeze commit (generator and engine as run, clean tree): {commit}",
+        ]
+    return [
+        f"- **Held-out seeds** ({held_seeds}): **UNFROZEN run**. The tree had uncommitted changes "
+        "under eval/ or backend/app, so this run does not establish a freeze and these seeds "
+        "are not guaranteed to be held out.",
+        f"- Commit at the time of the run (not a freeze): {commit}",
+    ]
+
+
 def render_multiseed(dev: list[SeedResult], heldout: list[SeedResult], meta: dict[str, Any]) -> str:
     dev_seeds = ", ".join(str(r.seed) for r in dev)
     held_seeds = ", ".join(str(r.seed) for r in heldout)
@@ -181,8 +210,7 @@ def render_multiseed(dev: list[SeedResult], heldout: list[SeedResult], meta: dic
         "",
         f"- **Dev seeds** ({dev_seeds}): the seeds the generator and the rules were "
         "developed against.",
-        f"- **Held-out seeds** ({held_seeds}): never run before the generator was frozen.",
-        f"- Freeze commit (generator and engine as run): `{meta['freeze_commit']}`",
+        *_freeze_lines(held_seeds, meta),
         f"- World per seed: {meta['services']} services, {meta['days']} days, "
         f"{meta['questions']} questions at most.",
         f"- Models: {meta['llm_model']} (answers and parsing), {meta['embed_model']} (embeddings).",
@@ -238,12 +266,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     shared = set(args.dev) & set(args.heldout)
     if shared:  # a held-out seed that was also a dev seed would not be held out
         ap.error(f"seeds {sorted(shared)} are in both --dev and --heldout")
+    burned = sorted(set(args.dev) & set(HELDOUT_SEEDS))
+    if burned:  # running a held-out seed as a dev seed would use it up
+        ap.error(f"seeds {burned} are held-out seeds and cannot be run as --dev")
+    leaked = sorted(set(args.heldout) & set(DEV_SEEDS))
+    if leaked:
+        ap.error(f"seeds {leaked} are dev seeds and cannot be run as --heldout")
     return args
 
 
-NOTES = [
+FROZEN_NOTE = (
     "Dev seeds were run while the generator and the labels were being corrected; held-out seeds "
-    "were run once, after the freeze commit above, with no change to the generator or the engine.",
+    "were run once, after the freeze commit above, with no change to the generator or the engine."
+)
+NOTES = [
     "Planted labels are written from the rule table at plant time; matching them is a check of "
     "the engine against the spec, and plants are steered away from ambiguous cases.",
     "Scoring is strict: a less specific answer (3.12 for 3.12.4) is wrong for both systems.",
@@ -284,11 +320,13 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
             results[group].append(to_seed_result(seed, group, result))
             print(f"seed {seed} ({group}): {result.requests} LLM requests")
     assert first is not None
-    notes = list(NOTES)
+    frozen = is_frozen()
+    notes = ([FROZEN_NOTE] if frozen else []) + NOTES
     if args.notes_file:
         notes += [ln.strip() for ln in args.notes_file.read_text().splitlines() if ln.strip()]
     meta = {
         "freeze_commit": commit,
+        "frozen": frozen,
         "services": args.services,
         "days": args.days,
         "questions": args.questions,

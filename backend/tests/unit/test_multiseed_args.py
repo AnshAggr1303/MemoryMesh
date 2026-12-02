@@ -19,3 +19,29 @@ def test_disjoint_seed_lists_parse_into_integers() -> None:
 
     args = parse_args(["--dev", "1337,7,42", "--heldout", "2027,99,555"])
     assert args.dev == [1337, 7, 42] and args.heldout == [2027, 99, 555]
+
+
+@pytest.mark.case("MULTISEED-HELDOUT-SEEDS-PROTECTED")
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--dev", "2027", "--heldout", "555"],  # a held-out seed run as a dev seed
+        ["--dev", "1337,99", "--heldout", "2027"],
+        ["--dev", "1337", "--heldout", "7"],  # a dev seed run as held-out
+        ["--dev", "1337", "--heldout", "42,2027"],
+    ],
+)
+def test_the_protected_seeds_cannot_change_group(argv: list[str]) -> None:
+    from multiseed import parse_args  # type: ignore[import-not-found]
+
+    with pytest.raises(SystemExit) as exc:
+        parse_args(argv)
+    assert exc.value.code == 2
+
+
+@pytest.mark.case("MULTISEED-HELDOUT-SEEDS-PROTECTED")
+def test_the_constants_name_the_dev_and_held_out_seeds() -> None:
+    import multiseed  # type: ignore[import-not-found]
+
+    assert tuple(multiseed.DEV_SEEDS) == (1337, 7, 42)
+    assert tuple(multiseed.HELDOUT_SEEDS) == (2027, 99, 555)

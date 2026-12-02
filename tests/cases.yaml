@@ -1182,6 +1182,30 @@ MULTISEED-SEEDS-DISJOINT:
   given: "a seed listed in both --dev and --heldout"
   when: "the multi-seed CLI parses its arguments"
   then: "it refuses with exit status 2 before any run, so a held-out seed can never also be a dev seed"
+MULTISEED-HELDOUT-SEEDS-PROTECTED:
+  task: "4.4"
+  kind: edge
+  given: "the held-out seeds 2027, 99, 555 and the dev seeds 1337, 7, 42"
+  when: "the CLI is asked to run a held-out seed as a dev seed, or a dev seed as held-out"
+  then: "it refuses with exit status 2 before any run"
+MULTISEED-FREEZE-STATUS:
+  task: "4.4"
+  kind: rule
+  given: "a working tree with uncommitted changes under eval/ or backend/app"
+  when: "the report is rendered"
+  then: "the Method section says UNFROZEN and does not claim that held-out seeds were never run before the freeze; a clean tree keeps the freeze claim and the commit hash"
+MULTISEED-SINGLE-SEED-NO-SD:
+  task: "4.4"
+  kind: edge
+  given: "a group with a single seed in a category"
+  when: "the cell is rendered"
+  then: "it shows n=1 and no standard deviation, so one run does not look certain"
+GEN-DEPENDENCY-QUESTIONS-DISTINCT-SERVICES:
+  task: "4.4"
+  kind: edge
+  given: "a small world with fewer dependency services than dependency questions wanted"
+  when: "questions are generated"
+  then: "the current dependency questions never repeat a service"
 GEN-HARNESS-RUNS:
   task: "4.4"
   kind: integration

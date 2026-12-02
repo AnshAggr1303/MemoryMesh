@@ -80,3 +80,16 @@ def test_a_backfill_expected_value_differs_from_the_value_around_it_and_matches_
         i = rows.index(inside[0])
         assert str(rows[i - 1]["value"]) != q["expected_value"], "the correction changes the value"
         assert q["question"].count(q["key"].split("/")[0]) >= 1
+
+
+@pytest.mark.case("GEN-DEPENDENCY-QUESTIONS-DISTINCT-SERVICES")
+@pytest.mark.parametrize("seed", [1337, 7, 42])
+def test_current_dependency_questions_never_repeat_a_service(seed: int) -> None:
+    for services in (4, 6):
+        w = world(seed, services, 180, 40)
+        keys = [
+            q["key"]
+            for q in w.questions
+            if q["category"] == "dependency" and q["type"] == "current"
+        ]
+        assert len(keys) == len(set(keys)), f"{seed}/{services}: repeated service in {keys}"

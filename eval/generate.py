@@ -442,7 +442,7 @@ def _dependency_questions(
     # Both outcomes must be asked: put one flagged and one unflagged service first if they exist.
     first = [next((d for d in pool if d["flagged"] == f), None) for f in (True, False)]
     ordered = [d for d in first if d] + [d for d in pool if d not in first]
-    n_current = (n + 1) // 2
+    n_current = min((n + 1) // 2, len(ordered))  # never ask about one service twice
     n_before = (n - n_current) // 2
     out: list[dict[str, Any]] = []
     for k in range(n):
@@ -457,7 +457,7 @@ def _dependency_questions(
             template = templates["current"]
         else:
             before = k - n_current < n_before
-            span = range(0, day - 1) if before else range(day + 2, days + 1)
+            span = range(day - 1) if before else range(day + 2, days + 1)
             if not span:
                 continue
             at = rng.choice(span)

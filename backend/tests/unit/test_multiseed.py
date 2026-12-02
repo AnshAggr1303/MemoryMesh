@@ -233,3 +233,56 @@ def test_the_two_groups_are_reported_separately_with_their_own_numbers() -> None
         ln for ln in _section(text, "held-out seeds").splitlines() if "| current |" in ln
     )
     assert re.search(r"\b25(\.0)?%", dev_row.split("|")[2]) and "100" in held_row.split("|")[2]
+
+
+@pytest.mark.case("MULTISEED-FREEZE-STATUS")
+def test_an_unfrozen_run_says_so_and_drops_the_never_run_before_claim() -> None:
+    method = _section(_render(frozen=False), "Method")
+    assert "UNFROZEN" in method
+    assert "never run before" not in method, "an unfrozen run cannot claim held-out status"
+    assert "abc1234def5678" in method, "the commit is still recorded"
+
+
+@pytest.mark.case("MULTISEED-FREEZE-STATUS")
+def test_a_frozen_run_keeps_the_claim_and_does_not_say_unfrozen() -> None:
+    method = _section(_render(frozen=True), "Method")
+    assert "never run before" in method and "UNFROZEN" not in method
+
+
+@pytest.mark.case("MULTISEED-FREEZE-STATUS")
+def test_is_frozen_is_false_for_uncommitted_changes_under_the_watched_paths(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import subprocess
+
+    from multiseed import is_frozen  # type: ignore[import-not-found]
+
+    def git(*a: str) -> None:
+        subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True)
+
+    git("init", "-q")
+    git("config", "user.email", "t@example.com")
+    git("config", "user.name", "t")
+    (tmp_path / "eval").mkdir()
+    (tmp_path / "backend" / "app").mkdir(parents=True)
+    (tmp_path / "eval" / "a.py").write_text("x = 1\n")
+    (tmp_path / "backend" / "app" / "b.py").write_text("y = 1\n")
+    (tmp_path / "other.txt").write_text("o\n")
+    git("add", "-A")
+    git("commit", "-q", "-m", "init")
+    assert is_frozen(tmp_path) is True
+    (tmp_path / "other.txt").write_text("changed\n")
+    assert is_frozen(tmp_path) is True, "changes outside eval/ and backend/app do not matter"
+    (tmp_path / "eval" / "a.py").write_text("x = 2\n")
+    assert is_frozen(tmp_path) is False
+    git("checkout", "--", "eval/a.py")
+    (tmp_path / "backend" / "app" / "new.py").write_text("z = 1\n")  # untracked counts too
+    assert is_frozen(tmp_path) is False
+
+
+@pytest.mark.case("MULTISEED-SINGLE-SEED-NO-SD")
+def test_a_category_with_one_seed_shows_n_equals_1_and_no_sd() -> None:
+    dev = [seed_result(1, mm={"current": tot(1, 2)}), seed_result(2, mm={"current": tot(1, 2)})]
+    held = [seed_result(9, "heldout", mm={"current": tot(4, 4), "dependency": tot(1, 2)})]
+    text = _render(dev=dev, held=held)
+    row = next(ln for ln in _section(text, "held-out seeds").splitlines() if "| dependency |" in ln)
+    cell = row.split("|")[2]
+    assert "n=1" in cell and "±" not in cell, cell
