@@ -143,6 +143,8 @@ async def search_memory(body: SearchQuery, request: Request) -> SearchResult:
             state.llm,
             context_named=bool(body.context or result.parsed.context),
             reasons=reasons,
+            asked_entities=result.parsed.entities,
+            unknown_entities=result.unknown_entities,
         )
     return result
 

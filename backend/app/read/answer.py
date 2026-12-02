@@ -12,7 +12,9 @@ from typing import Any
 
 from app.llm.prompts import ANSWER_SYSTEM, answer_schema, build_answer_user
 from app.models import Answer, ScoredFact
+from app.read.guard import no_information
 from app.write.extract import JsonClient
+from app.write.resolve import normalise_name
 
 log = logging.getLogger("app.read.answer")
 CONTEXT_LEAD = ("prod", "global")
@@ -80,7 +82,26 @@ async def answer(
     *,
     context_named: bool = False,
     reasons: dict[str, str] | None = None,
+    asked_entities: list[str] | None = None,
+    unknown_entities: list[str] | None = None,
 ) -> Answer:
+    if unknown_entities:  # never answer from another service
+        return Answer(
+            answer_value=None,
+            answer_text=no_information(unknown_entities),
+            citations=[],
+            caveats=[],
+        )
+    if asked_entities:
+        asked = {normalise_name(e) for e in asked_entities}
+        facts = [s for s in facts if normalise_name(s.entity_name) in asked]
+        if not facts:
+            return Answer(
+                answer_value=None,
+                answer_text=no_information(asked_entities),
+                citations=[],
+                caveats=[],
+            )
     if not facts:
         return Answer(answer_value=None, answer_text=NO_FACT_TEXT, citations=[], caveats=[])
     ordered = order_for_answer(facts, context_named)

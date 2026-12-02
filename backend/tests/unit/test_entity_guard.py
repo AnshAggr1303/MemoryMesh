@@ -3,12 +3,11 @@ facts that belong to another entity, must give a null answer and never a borrowe
 
 import asyncio
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
-import evalpath
+import evalpath  # noqa: F401  (side effect: <repo>/eval on sys.path)
+import gen_helpers
 import pytest
-import yaml
 
 from app.models import Answer
 from app.read import guard
@@ -156,35 +155,31 @@ def test_without_asked_entities_nothing_is_filtered() -> None:
 
 # ---------- READ-ENTITY-GUARD-NULL-QUESTIONS ----------
 
-GENERATED = evalpath.EVAL_DIR / "generated"
-SEEDS = ["seed-1337", "seed-7", "seed-42"]
+SEEDS = [1337, 7, 42]  # the dev seeds; worlds are generated, so no untracked files are needed
 
 
-def _null_questions() -> list[tuple[str, dict[str, Any]]]:
-    out: list[tuple[str, dict[str, Any]]] = []
-    for seed in SEEDS:
-        f = Path(GENERATED / seed / "questions.yaml")
-        if not f.exists():
-            continue
-        for q in yaml.safe_load(f.read_text())["questions"]:
-            if q.get("expected_value") is None:
-                out.append((seed, q))
-    return out
+def _null_questions() -> list[tuple[int, dict[str, Any]]]:
+    return [
+        (seed, q)
+        for seed in SEEDS
+        for q in gen_helpers.world(seed).questions
+        if q.get("expected_value") is None
+    ]
 
 
 NULLS = _null_questions()
 
 
 @pytest.mark.case("READ-ENTITY-GUARD-NULL-QUESTIONS")
-@pytest.mark.parametrize("seed", [s for s in SEEDS if (GENERATED / s).exists()])
-def test_every_present_seed_has_at_least_one_null_question(seed: str) -> None:
-    assert any(s == seed for s, _ in NULLS), f"{seed}: no question with a null truth was found"
+@pytest.mark.parametrize("seed", SEEDS)
+def test_every_dev_seed_has_at_least_one_null_question(seed: int) -> None:
+    assert any(s == seed for s, _ in NULLS), f"seed {seed}: no question with a null truth"
 
 
 @pytest.mark.case("READ-ENTITY-GUARD-NULL-QUESTIONS")
 @pytest.mark.parametrize("seed,q", NULLS, ids=[f"{s}-{q['id']}" for s, q in NULLS])
 def test_a_null_truth_question_answers_null_when_only_other_services_facts_are_found(
-    seed: str, q: dict[str, Any]
+    seed: int, q: dict[str, Any]
 ) -> None:
     service = q["key"].split("/")[0]
     others = [

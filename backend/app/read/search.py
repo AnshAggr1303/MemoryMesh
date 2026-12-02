@@ -12,11 +12,12 @@ from app.config import THRESHOLDS, Thresholds
 from app.graph import queries
 from app.graph.convert import as_utc, to_native
 from app.models import EpisodeRef, Fact, ParsedQuery, SearchQuery, SearchResult
+from app.read import guard
 from app.read.parse import parse_query
 from app.read.rank import Candidate, drop_shadowed_globals, fuse, rank
 from app.registry import Registry
 from app.write.extract import JsonClient
-from app.write.resolve import normalise_name
+from app.write.resolve import cosine, normalise_name
 
 log = logging.getLogger("app.read.search")
 Embed = Callable[[str], Awaitable[list[float]]]
@@ -101,4 +102,32 @@ async def search(
             )
     cands = drop_shadowed_globals(cands, context)
     ranked = rank(cands, r, as_of, registry.predicates, cfg)[: q.top_k]
-    return SearchResult(parsed=parsed, as_of=as_of, facts=ranked, answer=None)
+    unknown = await _unknown(driver, q.query, [r["name"] for r in names], embed, cfg)
+    return SearchResult(
+        parsed=parsed, as_of=as_of, facts=ranked, answer=None, unknown_entities=unknown
+    )
+
+
+async def _unknown(
+    driver: AsyncDriver, question: str, known: list[str], embed: Embed | None, cfg: Thresholds
+) -> list[str]:
+    """Names asked about that match no entity, by name or by embedding (typos still resolve)."""
+    out = []
+    for name in guard.unmatched(guard.asked_names(question), known):
+        if embed is not None:
+            try:
+                vec = await embed(name)
+                near, _, _ = await driver.execute_query(
+                    queries.NEAREST_ENTITIES, k=3, embedding=vec
+                )
+                if any(
+                    r["embedding"] is not None
+                    and len(r["embedding"]) == len(vec)
+                    and cosine(vec, r["embedding"]) >= cfg.ENTITY_MATCH - 1e-9
+                    for r in near
+                ):
+                    continue
+            except Exception as exc:  # no embedding check: fall back to the name match alone
+                log.warning("entity guard embedding check skipped: %s", exc)
+        out.append(name)
+    return out
