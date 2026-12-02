@@ -15,6 +15,7 @@ EXPECTED = {
     "late_correction": (["BACKFILL"], ["R12"]),
     "refinement": (["REFINE"], ["R8"]),
     "staging": (["COEXIST"], ["R1"]),
+    "dependency": (["NEW"], ["R0"]),
 }
 BASE = [(["NEW"], ["R0"]), (["SUPERSEDE"], ["R11"])]
 DISPUTE = (["DISPUTE"], ["R10"])
@@ -59,7 +60,7 @@ def test_every_episode_has_a_label_with_a_known_planted_kind() -> None:
         assert set(lab) == {"planted", "types", "rules"}, i
         assert lab["planted"] in KINDS, f"{i}: unknown kind {lab['planted']}"
         assert len(lab["types"]) == len(lab["rules"]) >= 1
-    assert {lab["planted"] for lab in w.labels.values()} == set(KINDS), "all seven kinds planted"
+    assert {lab["planted"] for lab in w.labels.values()} == set(KINDS), "all eight kinds planted"
 
 
 @pytest.mark.case("GEN-LABEL-RULES")
