@@ -224,7 +224,7 @@ def render_multiseed(dev: list[SeedResult], heldout: list[SeedResult], meta: dic
         "  memory layer differs. A question whose LLM call failed is `errored`, retried once, and",
         "  left out of the rates, never counted as wrong.",
         "- Spread is the sample standard deviation (n-1) over seeds, with the min-max range; with",
-        "  three seeds per group it describes the runs, it is not a confidence interval.",
+        "  only a few seeds per group it describes the runs, it is not a confidence interval.",
         "",
     ]
     lines += _group("Dev seeds", dev)
@@ -290,7 +290,7 @@ NOTES = [
     "Planted labels are written from the rule table at plant time; matching them is a check of "
     "the engine against the spec, and plants are steered away from ambiguous cases.",
     "Scoring is strict: a less specific answer (3.12 for 3.12.4) is wrong for both systems.",
-    "Three seeds per group is a small sample: read the ranges, not just the means.",
+    "A handful of seeds per group is a small sample: read the ranges, not just the means.",
 ]
 
 
