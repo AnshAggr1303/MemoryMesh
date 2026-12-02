@@ -12,6 +12,8 @@ import pytest
 from app.models import Answer
 from app.read import guard
 from app.read.answer import answer
+from app.read.parse import fallback_parse
+from app.registry import load_registry
 from factories import scored
 from fakes import FakeJsonClient
 
@@ -60,6 +62,12 @@ def test_asked_names_of_a_question_with_no_service_is_empty() -> None:
 
 
 @pytest.mark.case("READ-ENTITY-GUARD-UNKNOWN")
+@pytest.mark.parametrize("word", ["read-only", "up-to-date", "long-running", "end-of-life"])
+def test_ordinary_hyphenated_words_are_not_service_names(word: str) -> None:
+    assert guard.asked_names(f"Is payments-api {word} in prod?") == ["payments-api"]
+
+
+@pytest.mark.case("READ-ENTITY-GUARD-UNKNOWN")
 def test_unmatched_returns_only_names_no_known_entity_matches() -> None:
     got = guard.unmatched(["billing-api", "payments-api"], ["payments-api", "auth-service"])
     assert got == ["billing-api"]
@@ -68,6 +76,12 @@ def test_unmatched_returns_only_names_no_known_entity_matches() -> None:
 @pytest.mark.case("READ-ENTITY-GUARD-UNKNOWN")
 def test_unmatched_compares_normalised_names() -> None:
     assert guard.unmatched(["payments-api"], ["  Payments-API "]) == []
+
+
+@pytest.mark.case("READ-ENTITY-GUARD-UNKNOWN")
+def test_a_known_alias_is_not_unmatched() -> None:
+    # search passes names and aliases together as the known set
+    assert guard.unmatched(["pay-svc"], ["payments-api", "pay-svc"]) == []
 
 
 @pytest.mark.case("READ-ENTITY-GUARD-UNKNOWN")
@@ -182,12 +196,17 @@ def test_a_null_truth_question_answers_null_when_only_other_services_facts_are_f
     seed: int, q: dict[str, Any]
 ) -> None:
     service = q["key"].split("/")[0]
+    known = sorted({x["key"].split("/")[0] for x in gen_helpers.world(seed).questions})
+    # The real parser reads the generated question text, as the endpoint does.
+    parsed = fallback_parse(q["question"], known, load_registry(), NOW)
+    assert service in parsed.entities, f"{q['id']}: the parser must find {service}"
+    # Retrieval found only other services' facts: the asked one has none at that date.
     others = [
         scored(fid="f1", value="3.12", entity_name=f"not-{service}"),
         scored(fid="f2", value="3.11", entity_name="some-other-service"),
     ]
     client = FakeJsonClient(WRONG)  # would answer a wrong value citing F1
-    res = _ask(others, client, asked_entities=[service])
+    res = _ask(others, client, asked_entities=parsed.entities)
     assert res.answer_value is None, f"{seed} {q['id']}: a null truth must not get a value"
     assert res.citations == [], f"{seed} {q['id']}: nothing may be cited"
     assert client.calls == []

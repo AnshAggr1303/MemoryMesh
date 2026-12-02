@@ -102,7 +102,9 @@ async def search(
             )
     cands = drop_shadowed_globals(cands, context)
     ranked = rank(cands, r, as_of, registry.predicates, cfg)[: q.top_k]
-    unknown = await _unknown(driver, q.query, [r["name"] for r in names], embed, cfg)
+    aliases, _, _ = await driver.execute_query(queries.ENTITY_ALIASES)
+    known = [r["name"] for r in names] + [r["alias"] for r in aliases]
+    unknown = await _unknown(driver, q.query, known, embed, cfg)
     return SearchResult(
         parsed=parsed, as_of=as_of, facts=ranked, answer=None, unknown_entities=unknown
     )

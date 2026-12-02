@@ -8,9 +8,17 @@ from app.write.resolve import normalise_name
 _SLUG = re.compile(r"(?<![\w-])[a-z][a-z0-9]*(?:-[a-z0-9]+)+(?![\w-])")
 
 
+# Hyphenated English words that are not services: a false "unknown" would blank a real answer.
+_NOT_SERVICES = frozenset(
+    "read-only up-to-date long-running end-of-life built-in real-time so-called e-mail "
+    "pre-prod non-prod year-over-year well-known high-level low-level open-source".split()
+)
+
+
 def asked_names(question: str) -> list[str]:
     """Slug-like names in the question, lowercased, de-duplicated, in order."""
-    return list(dict.fromkeys(_SLUG.findall(question.lower())))
+    found = _SLUG.findall(question.lower())
+    return list(dict.fromkeys(n for n in found if n not in _NOT_SERVICES))
 
 
 def unmatched(names: list[str], known: list[str]) -> list[str]:
