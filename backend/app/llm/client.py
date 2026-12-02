@@ -8,6 +8,7 @@ import asyncio
 import copy
 import hashlib
 import json
+import random
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
@@ -29,6 +30,14 @@ class LLMResponseError(LLMError):
 
 class TransientLLMError(LLMError):
     """A failure worth retrying: rate limit, server error, timeout."""
+
+
+class RateLimitError(TransientLLMError):
+    """A 429. `retry_after` is the server's own hint in seconds, when it sent one."""
+
+    def __init__(self, message: str, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class Transport(Protocol):
@@ -63,11 +72,13 @@ class LLMClient:
         *,
         transport: Transport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        rng: Callable[[], float] = random.random,
         cfg: Thresholds = THRESHOLDS,
     ) -> None:
         self._settings = settings
         self._transport = transport
         self._sleep = sleep
+        self._rng = rng
         self._cfg = cfg
         self._cache = DiskCache(settings.llm_cache_path)
         self._inflight: dict[str, asyncio.Future[Any]] = {}
@@ -161,11 +172,12 @@ class LLMClient:
 
     async def _with_retry(self, fetch: Callable[[Transport], Awaitable[Any]]) -> Any:
         last: TransientLLMError | None = None
-        for attempt in range(self._cfg.LLM_MAX_ATTEMPTS):
-            if attempt:
-                await self._sleep(self._cfg.LLM_BACKOFF_S * 2 ** (attempt - 1))
+        attempt = 0
+        waited = 0.0  # seconds slept so far in this call
+        while True:
             transport = self._require_transport()  # before any network attempt is counted
             self.network_calls += 1
+            attempt += 1
             try:
                 return await fetch(transport)
             except TransientLLMError as exc:
@@ -175,9 +187,31 @@ class LLMClient:
             except Exception as exc:  # an unknown failure is not worth retrying blindly
                 message = redact(f"{type(exc).__name__}: {exc}", self._settings.gemini_api_key)
                 raise LLMError(f"LLM request failed: {message}") from None
-        raise LLMError(
-            f"LLM request failed after {self._cfg.LLM_MAX_ATTEMPTS} attempts: {last}"
-        ) from last
+            # The limit follows the latest failure: a 429 may try more often than a 5xx.
+            limited = isinstance(last, RateLimitError)
+            limit = self._cfg.LLM_RATE_LIMIT_ATTEMPTS if limited else self._cfg.LLM_MAX_ATTEMPTS
+            wait = self._wait_before_retry(last, attempt, waited) if attempt < limit else None
+            if wait is None:
+                break
+            await self._sleep(wait)
+            waited += wait
+        raise LLMError(f"LLM request failed after {attempt} attempts: {last}") from last
+
+    def _wait_before_retry(
+        self, exc: TransientLLMError, attempt: int, waited: float
+    ) -> float | None:
+        """Seconds to sleep before the next try, or None to give up."""
+        if not isinstance(exc, RateLimitError):
+            return float(self._cfg.LLM_BACKOFF_S * 2 ** (attempt - 1))
+        if exc.retry_after is not None:  # the server knows its quota window better than we do
+            wait = exc.retry_after
+        else:
+            raw = self._cfg.LLM_RATE_LIMIT_BASE_S * 2 ** (attempt - 1)
+            # Jitter so parallel clients don't retry together; the cap applies to the result.
+            wait = min(self._cfg.LLM_RATE_LIMIT_CAP_S, raw * (0.5 + 0.5 * self._rng()))
+        if waited + wait > self._cfg.LLM_RATE_LIMIT_BUDGET_S:
+            return None  # never sleep minutes inside a request
+        return wait
 
     def _require_transport(self) -> Transport:
         if self._transport is None:

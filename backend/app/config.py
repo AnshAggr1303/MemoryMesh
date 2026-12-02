@@ -69,6 +69,11 @@ class Thresholds:
     LLM_MAX_ATTEMPTS: int = 3  # total tries for a transient LLM failure
     LLM_BACKOFF_S: float = 0.5  # first wait between tries; doubles each time
     LLM_TIMEOUT_S: float = 60.0  # per request
+    # Rate limits (429) are per-minute quotas, so they wait longer than other transient errors.
+    LLM_RATE_LIMIT_ATTEMPTS: int = 6  # total tries when the last failure was a 429
+    LLM_RATE_LIMIT_BASE_S: float = 2.0  # first wait; doubles each time, then jittered
+    LLM_RATE_LIMIT_CAP_S: float = 30.0  # longest single computed wait
+    LLM_RATE_LIMIT_BUDGET_S: float = 60.0  # total time spent waiting; a longer hint gives up
     EMBED_DIM: int = 768  # must match the vector indexes in schema.cypher
     WAIT_POLL_S: float = 0.05  # how often wait_done re-reads an episode's status
 
