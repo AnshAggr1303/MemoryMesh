@@ -2050,3 +2050,15 @@ API-GRAPH-SNAPSHOT:
   given: "a graph already stored, and an app that started afterwards (no events in its ring buffer)"
   when: "GET /memory/graph"
   then: "it returns every fact in the UI's fact shape and the ABOUT/SUPERSEDES/... edges"
+API-EPISODES-LIST:
+  task: "8.4"
+  kind: integration
+  given: "two episodes stored and processed"
+  when: "GET /memory/episodes"
+  then: "both come back newest first, each with its source, trust, status and decisions"
+API-REPLAY-SEED:
+  task: "8.4"
+  kind: integration
+  given: "an empty database"
+  when: "POST /memory/replay-seed, twice"
+  then: "the 11 seed episodes are stored and decided; the second call adds nothing"

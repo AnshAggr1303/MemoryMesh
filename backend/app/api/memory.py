@@ -16,6 +16,7 @@ from app.read.answer import answer as make_answer
 from app.read.history import explain as explain_fact
 from app.read.history import history as fact_history
 from app.read.search import search
+from app.seed import load_timeline
 from app.write.disputes import resolve_human
 from app.write.emit import Recorder, chain_edges, fact_view
 from app.write.ingest import ingest
@@ -54,6 +55,51 @@ async def add(body: EpisodeIn, request: Request, wait: bool = False) -> dict[str
         "decisions": [d.model_dump(mode="json") for d in result.decisions],
         "created": created,
     }
+
+
+@router.get("/episodes")
+async def list_episodes(request: Request) -> list[dict[str, Any]]:
+    """Every episode, newest first, with the decisions it produced (the Episodes page)."""
+    driver = request.app.state.driver
+    eps, _, _ = await driver.execute_query(queries.LIST_EPISODES)
+    decs, _, _ = await driver.execute_query(queries.LIST_EPISODE_DECISIONS)
+    by_ep: dict[str, list[dict[str, Any]]] = {}
+    for r in decs:
+        by_ep.setdefault(r["episode_id"], []).append(
+            episodes.decision_from_node(r["decision"]).model_dump(mode="json")
+        )
+    out = []
+    for r in eps:
+        ep = to_native(r["ep"])
+        ep.pop("content_hash", None)  # an internal dedup key
+        out.append(ep | {"decisions": by_ep.get(ep["id"], [])})
+    return out
+
+
+@router.post("/replay-seed")
+async def replay_seed(request: Request) -> dict[str, int]:
+    """Feed the seed timeline through the normal path; episodes already stored are skipped."""
+    state = request.app.state
+    if state.worker.extractor is None:
+        raise HTTPException(503, "No extractor configured: set USE_FAKES=1 or add an LLM client")
+    added = 0
+    for seed in load_timeline():
+        ep, created = await ingest(
+            state.driver,
+            EpisodeIn(
+                text=seed.text,
+                source_name=seed.source_name,
+                source_type=seed.source_type,
+                occurred_at=seed.occurred_at,
+            ),
+            state.clock,
+            state.registry,
+        )
+        if created:
+            added += 1
+            state.worker.submit(ep.id)
+            await state.worker.wait_done(ep.id, THRESHOLDS.ADD_WAIT_TIMEOUT_S)
+    return {"added": added}
 
 
 @router.get("/episodes/{episode_id}")
