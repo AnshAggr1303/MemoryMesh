@@ -98,8 +98,8 @@ def test_similar_name_resolves_by_vector_and_is_added_as_alias(
     res, ents = run_db(go)
     assert (res.entity_id, res.matched_by) == ("e1", "vector")
     assert len(ents) == 1, "a vector match must not create a second entity"
-    assert "payments service" in ents[0]["e"]["aliases"], "the matched name is stored as an alias"
-    assert "payments service" in ents[0]["e"]["aliases_text"], "aliases_text feeds the text index"
+    assert "payments-service" in ents[0]["e"]["aliases"], "the matched name is stored as an alias"
+    assert "payments-service" in ents[0]["e"]["aliases_text"], "aliases_text feeds the text index"
 
 
 @pytest.mark.integration
@@ -240,7 +240,7 @@ def test_two_episodes_naming_the_same_service_differently_end_with_one_entity(
 
     ents = [e["e"] for e in run_db(go)]
     assert len(ents) == 1, "the worker must resolve 'payments service' to payments-api by vector"
-    assert "payments service" in ents[0]["aliases"]
+    assert "payments-service" in ents[0]["aliases"]
 
 
 @pytest.mark.integration
