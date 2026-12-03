@@ -2020,3 +2020,15 @@ E2E-COMPARE-RAG:
   given: "an answered question"
   when: "Compare with RAG is ticked"
   then: "both answers are shown side by side"
+INFRA-GUARD-ALLOWS-BRANCH-NAMES:
+  task: "none"
+  kind: regression
+  given: "a push of task/domain or chore/main-fix, or text that merely mentions main or the admin flag"
+  when: "guard_bash checks the command"
+  then: "it is allowed"
+INFRA-GUARD-BLOCKS-MAIN-AND-FORCE:
+  task: "none"
+  kind: rule
+  given: "a push to main (also as HEAD:main), a force push, or a merge with the admin flag"
+  when: "guard_bash checks the command"
+  then: "it is blocked"
