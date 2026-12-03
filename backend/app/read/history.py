@@ -6,7 +6,8 @@ from typing import Any
 from neo4j import AsyncDriver
 
 from app.confidence import effective
-from app.graph import queries
+from app.config import DEFAULT_WORKSPACE
+from app.graph import queries, repo
 from app.graph.convert import to_native
 from app.graph.episodes import decision_from_node
 from app.models import EpisodeRef, ExplainResult, Fact
@@ -33,15 +34,29 @@ def _result(row: Any, at: datetime) -> ExplainResult:
 
 
 async def history(
-    driver: AsyncDriver, entity: str, predicate: str, context: str | None, at: datetime
+    driver: AsyncDriver,
+    entity: str,
+    predicate: str,
+    context: str | None,
+    at: datetime,
+    workspace_id: str = DEFAULT_WORKSPACE,
+    user_id: str | None = None,
 ) -> list[ExplainResult]:
     """Every version of one key (all statuses), oldest first, each with its decisions."""
-    records, _, _ = await driver.execute_query(
-        queries.HISTORY, entity=normalise_name(entity), predicate=predicate, context=context
+    records = await repo.execute(
+        driver,
+        queries.HISTORY,
+        workspace_id,
+        entity=normalise_name(entity),
+        predicate=predicate,
+        context=context,
+        user_id=user_id,
     )
     return [_result(r, at) for r in records]
 
 
-async def explain(driver: AsyncDriver, fact_id: str, at: datetime) -> ExplainResult | None:
-    records, _, _ = await driver.execute_query(queries.EXPLAIN, id=fact_id)
+async def explain(
+    driver: AsyncDriver, fact_id: str, at: datetime, workspace_id: str = DEFAULT_WORKSPACE
+) -> ExplainResult | None:
+    records = await repo.execute(driver, queries.EXPLAIN, workspace_id, id=fact_id)
     return _result(records[0], at) if records else None

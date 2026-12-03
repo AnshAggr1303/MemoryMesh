@@ -4,7 +4,9 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from app.config import DEFAULT_WORKSPACE
 
 
 class TimeBasis(StrEnum):
@@ -64,10 +66,21 @@ class EpisodeIn(BaseModel):
     source_name: str
     source_type: str  # key into the trust table
     occurred_at: datetime | None = None  # default: now
+    user_id: str | None = None
+    session_id: str | None = None
+    agent_id: str | None = None
+    scope: Literal["workspace", "user"] = "workspace"  # where the facts it yields live
+
+    @model_validator(mode="after")
+    def _user_scope_needs_user(self) -> "EpisodeIn":
+        if self.scope == "user" and not self.user_id:
+            raise ValueError("scope=user needs a user_id")
+        return self
 
 
 class Episode(EpisodeIn):
     id: str
+    workspace_id: str = DEFAULT_WORKSPACE
     occurred_at: datetime
     ingested_at: datetime
     trust: float
@@ -114,6 +127,9 @@ class Fact(BaseModel):
     needs_review: bool = False
     pre_review_confidence: float | None = None
     text: str  # embedded + fulltext
+    workspace_id: str = DEFAULT_WORKSPACE
+    scope: Literal["workspace", "user"] = "workspace"
+    user_id: str = ""  # empty for workspace facts, so scope + user_id is a plain equality key
 
 
 class Decision(BaseModel):
@@ -152,6 +168,9 @@ class SearchQuery(BaseModel):
     top_k: int = 8
     include_stale: bool = False
     answer: bool = True
+    scope: Literal["session", "user", "workspace"] = "user"
+    user_id: str | None = None
+    session_id: str | None = None
 
 
 class ParsedQuery(BaseModel):

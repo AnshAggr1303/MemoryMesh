@@ -53,7 +53,7 @@ class Lib:
         )
         ep, created = await ingest(self.driver, ep_in, self.clock, REG, workspace_id=ws)
         if created:
-            self.worker.submit(ep.id)
+            self.worker.submit(ep.id, ws)
             await self.worker.drain()
         return ep.id, created
 

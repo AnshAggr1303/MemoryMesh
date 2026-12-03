@@ -8,7 +8,7 @@ import pytest
 
 APP = Path(__file__).resolve().parents[2] / "app"
 ALLOWED = {APP / "graph" / "repo.py", APP / "graph" / "db.py"}
-NOT_A_DRIVER = {"asyncio", "anyio", "subprocess", "uvicorn"}  # `.run(` on these is not Cypher
+NOT_A_DRIVER = {"asyncio", "anyio", "subprocess", "uvicorn", "repo"}  # `repo.run` is the door
 
 
 def _all_queries() -> dict[str, str]:

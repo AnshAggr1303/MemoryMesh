@@ -7,9 +7,10 @@ from fastapi.responses import StreamingResponse
 from neo4j import AsyncManagedTransaction
 from pydantic import BaseModel, Field
 
+from app.api.deps import workspace_of
 from app.config import THRESHOLDS
 from app.events import SSE_KEEPALIVE, sse_frame
-from app.graph import episodes, queries
+from app.graph import episodes, queries, repo
 from app.graph.convert import to_native
 from app.models import EpisodeIn, ExplainResult, Plan, SearchQuery, SearchResult
 from app.read.answer import answer as make_answer
@@ -19,6 +20,7 @@ from app.read.search import search
 from app.seed import load_timeline
 from app.write.disputes import resolve_human
 from app.write.emit import Recorder, chain_edges, fact_view
+from app.write.forget import delete_user
 from app.write.ingest import ingest
 from app.write.resolve import normalise_name
 
@@ -30,7 +32,10 @@ async def add(body: EpisodeIn, request: Request, wait: bool = False) -> dict[str
     state = request.app.state
     if state.worker.extractor is None:
         raise HTTPException(503, "No extractor configured: set USE_FAKES=1 or add an LLM client")
-    episode, created = await ingest(state.driver, body, state.clock, state.registry)
+    ws = workspace_of(request)
+    episode, created = await ingest(
+        state.driver, body, state.clock, state.registry, workspace_id=ws
+    )
     if created:
         state.events.publish(
             "episode.received",
@@ -43,10 +48,10 @@ async def add(body: EpisodeIn, request: Request, wait: bool = False) -> dict[str
                 "text_preview": episode.text[:80],
             },
         )
-        state.worker.submit(episode.id)
+        state.worker.submit(episode.id, ws)
     if wait:
-        await state.worker.wait_done(episode.id, THRESHOLDS.ADD_WAIT_TIMEOUT_S)
-    result = await episodes.get_result(state.driver, episode.id)
+        await state.worker.wait_done(episode.id, THRESHOLDS.ADD_WAIT_TIMEOUT_S, ws)
+    result = await episodes.get_result(state.driver, episode.id, ws)
     assert result is not None
     return {
         "episode_id": episode.id,
@@ -61,8 +66,9 @@ async def add(body: EpisodeIn, request: Request, wait: bool = False) -> dict[str
 async def list_episodes(request: Request) -> list[dict[str, Any]]:
     """Every episode, newest first, with the decisions it produced (the Episodes page)."""
     driver = request.app.state.driver
-    eps, _, _ = await driver.execute_query(queries.LIST_EPISODES)
-    decs, _, _ = await driver.execute_query(queries.LIST_EPISODE_DECISIONS)
+    ws = workspace_of(request)
+    eps = await repo.execute(driver, queries.LIST_EPISODES, ws)
+    decs = await repo.execute(driver, queries.LIST_EPISODE_DECISIONS, ws)
     by_ep: dict[str, list[dict[str, Any]]] = {}
     for r in decs:
         by_ep.setdefault(r["episode_id"], []).append(
@@ -83,6 +89,7 @@ async def replay_seed(request: Request) -> dict[str, int]:
     if state.worker.extractor is None:
         raise HTTPException(503, "No extractor configured: set USE_FAKES=1 or add an LLM client")
     added = 0
+    ws = workspace_of(request)
     for seed in load_timeline():
         ep, created = await ingest(
             state.driver,
@@ -94,17 +101,18 @@ async def replay_seed(request: Request) -> dict[str, int]:
             ),
             state.clock,
             state.registry,
+            workspace_id=ws,
         )
         if created:
             added += 1
-            state.worker.submit(ep.id)
-            await state.worker.wait_done(ep.id, THRESHOLDS.ADD_WAIT_TIMEOUT_S)
+            state.worker.submit(ep.id, ws)
+            await state.worker.wait_done(ep.id, THRESHOLDS.ADD_WAIT_TIMEOUT_S, ws)
     return {"added": added}
 
 
 @router.get("/episodes/{episode_id}")
 async def get_episode(episode_id: str, request: Request) -> dict[str, Any]:
-    result = await episodes.get_result(request.app.state.driver, episode_id)
+    result = await episodes.get_result(request.app.state.driver, episode_id, workspace_of(request))
     if result is None:
         raise HTTPException(404, f"episode {episode_id} not found")
     return result.model_dump(mode="json")
@@ -120,16 +128,27 @@ async def resolve(body: ResolveIn, request: Request) -> dict[str, Any]:
     """A person settles a disputed pair: the winner returns to current, the loser is rejected."""
     state = request.app.state
     now = state.clock.now()
+    ws = workspace_of(request)
 
     async def work(tx: AsyncManagedTransaction) -> tuple[list[Plan], list[Any]]:
-        rec = Recorder()  # fresh per attempt: the driver may retry this function
-        result = await tx.run(queries.GET_FACT_KEY, id=body.winner_fact_id)
+        rec = Recorder(ws)  # fresh per attempt: the driver may retry this function
+        result = await repo.run(tx, queries.GET_FACT_KEY, ws, id=body.winner_fact_id)
         row = await result.single()
         # An unknown fact never reaches the empty key: resolve_human raises LookupError first.
-        key = (row["entity_id"], row["predicate"], row["context"]) if row else ("", "", "")
-        before = await chain_edges(tx, *key)
+        key = (
+            (row["entity_id"], row["predicate"], row["context"], row["scope"], row["user_id"])
+            if row
+            else ("", "", "")
+        )
+        before = await chain_edges(tx, *key, workspace_id=ws)
         done = await resolve_human(
-            tx, body.winner_fact_id, body.reason, now, THRESHOLDS, on_plan=rec.add_plan
+            tx,
+            body.winner_fact_id,
+            body.reason,
+            now,
+            THRESHOLDS,
+            on_plan=rec.add_plan,
+            workspace_id=ws,
         )
         return done, await rec.finish(tx, key, before)
 
@@ -177,8 +196,9 @@ async def events(request: Request, last_event_id: int | None = None) -> Streamin
 async def graph(request: Request) -> dict[str, Any]:
     """The whole graph as the UI draws it, so a reload shows it before any event arrives."""
     driver = request.app.state.driver
-    fact_rows, _, _ = await driver.execute_query(queries.GRAPH_FACTS)
-    edge_rows, _, _ = await driver.execute_query(queries.GRAPH_EDGES)
+    ws = workspace_of(request)
+    fact_rows = await repo.execute(driver, queries.GRAPH_FACTS, ws)
+    edge_rows = await repo.execute(driver, queries.GRAPH_EDGES, ws)
     return {
         "facts": [fact_view(to_native(r["f"]), r["entity_name"]) for r in fact_rows],
         "edges": [{"from": r["from"], "to": r["to"], "type": r["type"]} for r in edge_rows],
@@ -190,6 +210,7 @@ async def search_memory(body: SearchQuery, request: Request) -> SearchResult:
     """Ranked facts for a question and, unless `answer` is false, a cited answer."""
     state = request.app.state
     now = state.clock.now()
+    ws = workspace_of(request)
     result = await search(
         state.driver,
         state.registry,
@@ -198,9 +219,10 @@ async def search_memory(body: SearchQuery, request: Request) -> SearchResult:
         embed=state.embed,
         embed_query=state.embed_query,
         client=state.llm,
+        workspace_id=ws,
     )
     if body.answer:
-        reasons = await _review_reasons(state.driver, [s.fact.id for s in result.facts])
+        reasons = await _review_reasons(state.driver, [s.fact.id for s in result.facts], ws)
         result.answer = await make_answer(
             body.query,
             result.as_of,
@@ -214,11 +236,11 @@ async def search_memory(body: SearchQuery, request: Request) -> SearchResult:
     return result
 
 
-async def _review_reasons(driver: Any, ids: list[str]) -> dict[str, str]:
+async def _review_reasons(driver: Any, ids: list[str], ws: str) -> dict[str, str]:
     """For a needs_review fact: the dependency that changed, as the caveat should name it."""
     if not ids:
         return {}
-    records, _, _ = await driver.execute_query(queries.REVIEW_REASONS, ids=ids)
+    records = await repo.execute(driver, queries.REVIEW_REASONS, ws, ids=ids)
     return {
         r["id"]: f"{r['entity']} {r['predicate']} {r['value']} ({r['status']})" for r in records
     }
@@ -226,19 +248,32 @@ async def _review_reasons(driver: Any, ids: list[str]) -> dict[str, str]:
 
 @router.get("/history")
 async def history(
-    request: Request, entity: str, predicate: str, context: str | None = None
+    request: Request,
+    entity: str,
+    predicate: str,
+    context: str | None = None,
+    user_id: str | None = None,
 ) -> list[ExplainResult]:
     state = request.app.state
-    known, _, _ = await state.driver.execute_query(queries.FIND_ENTITY, norm=normalise_name(entity))
+    ws = workspace_of(request)
+    known = await repo.execute(state.driver, queries.FIND_ENTITY, ws, norm=normalise_name(entity))
     if not known:  # a typo must not look like "no history"
         raise HTTPException(404, f"entity {entity!r} not found")
-    return await fact_history(state.driver, entity, predicate, context, state.clock.now())
+    return await fact_history(
+        state.driver, entity, predicate, context, state.clock.now(), ws, user_id
+    )
 
 
 @router.get("/explain")
 async def explain(request: Request, fact_id: str) -> ExplainResult:
     state = request.app.state
-    result = await explain_fact(state.driver, fact_id, state.clock.now())
+    result = await explain_fact(state.driver, fact_id, state.clock.now(), workspace_of(request))
     if result is None:
         raise HTTPException(404, f"fact {fact_id} not found")
     return result
+
+
+@router.delete("/users/{user_id}")
+async def forget_user(user_id: str, request: Request) -> dict[str, int]:
+    """Remove one user's user-scope facts and episodes; workspace facts stay (task 7.4)."""
+    return await delete_user(request.app.state.driver, workspace_of(request), user_id)

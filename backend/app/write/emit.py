@@ -9,7 +9,8 @@ from typing import Any
 
 from neo4j import AsyncManagedTransaction
 
-from app.graph import queries
+from app.config import DEFAULT_WORKSPACE
+from app.graph import queries, repo
 from app.graph.convert import to_native
 from app.models import DecisionType, Plan
 
@@ -18,10 +19,24 @@ Edge = tuple[str, str, str]  # (from_id, type, to_id)
 
 
 async def chain_edges(
-    tx: AsyncManagedTransaction, entity_id: str, predicate: str, context: str
+    tx: AsyncManagedTransaction,
+    entity_id: str,
+    predicate: str,
+    context: str,
+    scope: str = "workspace",
+    user_id: str = "",
+    *,
+    workspace_id: str = DEFAULT_WORKSPACE,
 ) -> set[Edge]:
-    result = await tx.run(
-        queries.CHAIN_EDGES, entity_id=entity_id, predicate=predicate, context=context
+    result = await repo.run(
+        tx,
+        queries.CHAIN_EDGES,
+        workspace_id,
+        entity_id=entity_id,
+        predicate=predicate,
+        context=context,
+        scope=scope,
+        user_id=user_id,
     )
     return {(r["a"], "SUPERSEDES", r["b"]) for r in await result.data()}
 
@@ -64,7 +79,8 @@ def decision_payload(plan: Plan) -> dict[str, Any]:
 
 
 class Recorder:
-    def __init__(self) -> None:
+    def __init__(self, workspace_id: str = DEFAULT_WORKSPACE) -> None:
+        self.workspace_id = workspace_id
         self.plans: list[tuple[Plan, list[dict[str, Any]]]] = []
         self._links: list[Edge] = []  # DEPENDS_ON links made for the main claim
 
@@ -82,7 +98,7 @@ class Recorder:
         ids = sorted({i for plan, rows in self.plans for i in _fact_ids(plan, rows)})
         if not ids:
             return {}
-        result = await tx.run(queries.FACT_VIEWS, ids=ids)
+        result = await repo.run(tx, queries.FACT_VIEWS, self.workspace_id, ids=ids)
         views: dict[str, dict[str, Any]] = {}
         for row in await result.data():
             f = to_native(row["f"])
@@ -92,12 +108,12 @@ class Recorder:
     async def finish(
         self,
         tx: AsyncManagedTransaction,
-        key: tuple[str, str, str],
+        key: tuple[str, ...],  # (entity_id, predicate, context[, scope, user_id])
         chain_before: set[Edge],
     ) -> list[Event]:
         """Events for everything recorded, with each fact in its state at the end of the tx."""
         views = await self._views(tx)
-        after = await chain_edges(tx, *key)
+        after = await chain_edges(tx, *key, workspace_id=self.workspace_id)
         events: list[Event] = []
         last = len(self.plans) - 1
         for i, (plan, rows) in enumerate(self.plans):

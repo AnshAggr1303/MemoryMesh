@@ -16,6 +16,7 @@ DEFAULT_EMBED_MODEL = "gemini-embedding-001"
 # EmbeddingGemma (google/embeddinggemma-300m) is gated on Hugging Face: it needs a login, so a clean
 # clone could not start. bge-base is open, 768-d; set EMBED_LOCAL_MODEL to switch once licensed.
 DEFAULT_LOCAL_EMBED_MODEL = "BAAI/bge-base-en-v1.5"
+DEFAULT_WORKSPACE = "default"  # one workspace until API keys pick it (task 7.5)
 
 
 class Settings(BaseSettings):
@@ -49,6 +50,7 @@ class Settings(BaseSettings):
     neo4j_password: str = "testpassword"
     use_fakes: bool = False  # USE_FAKES=1: offline fakes instead of the LLM (tests, CI, demos)
     cors_origins: str = "http://localhost:3000"  # CORS_ORIGINS, comma-separated: the console
+    default_workspace: str = DEFAULT_WORKSPACE  # DEFAULT_WORKSPACE: used until keys decide
     workers: int = 1  # WORKERS: stage-B consumers; one keeps replays deterministic
 
 

@@ -12,9 +12,9 @@ from typing import Any, Protocol
 
 from neo4j import AsyncDriver, AsyncManagedTransaction
 
-from app.config import THRESHOLDS, Thresholds
+from app.config import DEFAULT_WORKSPACE, THRESHOLDS, Thresholds
 from app.events import EventHub
-from app.graph import episodes, queries
+from app.graph import episodes, queries, repo
 from app.graph.convert import to_native
 from app.models import Claim, Episode, Fact, FactStatus, Plan, Predicate, Relation
 from app.registry import Registry
@@ -23,6 +23,7 @@ from app.write.dependencies import link_dependencies
 from app.write.disputes import settle_touched
 from app.write.emit import Event, Recorder, chain_edges
 from app.write.engine import decide
+from app.write.keys import fact_key
 from app.write.propagate import propagate
 from app.write.resolve import Embedder, resolve_entity
 from app.write.values import Judge, relation
@@ -60,7 +61,7 @@ class Worker:
         self._events = events
         self._n = workers
         self._cfg = cfg
-        self._queue: asyncio.Queue[str] = asyncio.Queue()  # FIFO by arrival
+        self._queue: asyncio.Queue[tuple[str, str]] = asyncio.Queue()  # (workspace, episode), FIFO
         self._tasks: list[asyncio.Task[None]] = []
 
     async def start(self) -> None:
@@ -78,19 +79,21 @@ class Worker:
         if self._events is not None:
             self._events.publish_all(items)
 
-    def submit(self, episode_id: str) -> None:
-        self._queue.put_nowait(episode_id)
+    def submit(self, episode_id: str, workspace_id: str = DEFAULT_WORKSPACE) -> None:
+        self._queue.put_nowait((workspace_id, episode_id))
 
     async def drain(self) -> None:
         """Return when the queue is empty and every taken episode has finished."""
         await self._queue.join()
 
-    async def wait_done(self, episode_id: str, timeout: float) -> bool:
+    async def wait_done(
+        self, episode_id: str, timeout: float, workspace_id: str = DEFAULT_WORKSPACE
+    ) -> bool:
         """Poll the stored status, so it also works for episodes finished before we asked."""
         loop = asyncio.get_running_loop()
         end = loop.time() + timeout
         while True:
-            ep = await episodes.get_episode(self._driver, episode_id)
+            ep = await episodes.get_episode(self._driver, episode_id, workspace_id)
             if ep is None or ep.status in ("done", "failed"):
                 return ep is not None
             if loop.time() >= end:
@@ -99,9 +102,9 @@ class Worker:
 
     async def _consume(self) -> None:
         while True:
-            episode_id = await self._queue.get()
+            workspace_id, episode_id = await self._queue.get()
             try:
-                await self._process(episode_id)
+                await self._process(episode_id, workspace_id)
             except Exception as exc:  # never let one bad episode kill the consumer
                 self._publish(
                     [
@@ -115,20 +118,24 @@ class Worker:
                 # consumer would make drain() wait forever on items nobody takes.
                 with contextlib.suppress(Exception):
                     await episodes.set_status(
-                        self._driver, episode_id, "failed", f"{type(exc).__name__}: {exc}"
+                        self._driver,
+                        episode_id,
+                        "failed",
+                        f"{type(exc).__name__}: {exc}",
+                        workspace_id,
                     )
             finally:
                 self._queue.task_done()
 
-    async def _process(self, episode_id: str) -> None:
-        ep = await episodes.get_episode(self._driver, episode_id)
+    async def _process(self, episode_id: str, workspace_id: str = DEFAULT_WORKSPACE) -> None:
+        ep = await episodes.get_episode(self._driver, episode_id, workspace_id)
         if ep is None:
             return
         started = time.monotonic()
-        await episodes.set_status(self._driver, episode_id, "processing")
+        await episodes.set_status(self._driver, episode_id, "processing", None, workspace_id)
         if self.extractor is None:
             raise RuntimeError("no extractor configured")
-        names, _, _ = await self._driver.execute_query(queries.ENTITY_NAMES)
+        names = await repo.execute(self._driver, queries.ENTITY_NAMES, workspace_id)
         claims = await self.extractor.extract_claims(ep, [r["name"] for r in names])
         self._publish(
             [
@@ -154,7 +161,7 @@ class Worker:
         decision_ids: list[str] = []
         for claim in claims:
             decision_ids += await self._stage_b(ep, claim)
-        await episodes.set_status(self._driver, episode_id, "done")
+        await episodes.set_status(self._driver, episode_id, "done", None, workspace_id)
         ms = int((time.monotonic() - started) * 1000)
         self._publish(
             [("episode.done", {"episode_id": ep.id, "decisions": decision_ids, "ms": ms})]
@@ -165,7 +172,9 @@ class Worker:
         if pred is None:  # claim validation is task 3.2; until then an unknown predicate fails
             raise ValueError(f"unknown predicate {claim.predicate!r}")
         async with self._driver.session() as session:
-            resolved = await session.execute_write(resolve_entity, claim.subject, self._embed)
+            resolved = await session.execute_write(
+                resolve_entity, claim.subject, self._embed, self._cfg, ep.workspace_id
+            )
             entity_id = resolved.entity_id
             self._publish(
                 [
@@ -184,17 +193,19 @@ class Worker:
             async def work(
                 tx: AsyncManagedTransaction,
             ) -> tuple[list[Event], list[str], list[tuple[str, str]]]:
-                rec = Recorder()  # fresh per attempt: the driver may retry this function
+                rec = Recorder(
+                    ep.workspace_id
+                )  # fresh per attempt: the driver may retry this function
                 events = await self._decide_and_apply(tx, ep, claim, pred, entity_id, rec)
                 created = [(f.id, f.text) for p, _ in rec.plans for f in p.create]
                 return events, rec.decision_ids, created
 
             events, decision_ids, created = await session.execute_write(work)
         self._publish(events)  # only after the commit
-        await self._embed_facts(created)
+        await self._embed_facts(created, ep.workspace_id)
         return decision_ids
 
-    async def _embed_facts(self, created: list[tuple[str, str]]) -> None:
+    async def _embed_facts(self, created: list[tuple[str, str]], workspace_id: str) -> None:
         """Give new facts a vector for search. Best effort: a fact without one is still found by
         keyword and entity, so an embedder outage must not fail the episode."""
         if self._embed is None:
@@ -202,8 +213,12 @@ class Worker:
         for fact_id, text in created:
             try:
                 vector = await self._embed(text)
-                await self._driver.execute_query(
-                    queries.SET_FACT_EMBEDDING, id=fact_id, embedding=vector
+                await repo.execute(
+                    self._driver,
+                    queries.SET_FACT_EMBEDDING,
+                    workspace_id,
+                    id=fact_id,
+                    embedding=vector,
                 )
             except Exception as exc:
                 log.warning("fact %s not embedded: %s", fact_id, exc)
@@ -218,19 +233,25 @@ class Worker:
         rec: Recorder,
     ) -> list[Event]:
         # The lock statement must come first: it queues competing writers on this key.
-        result = await tx.run(
+        ws = ep.workspace_id
+        scope, user_id = ep.scope, (ep.user_id or "") if ep.scope == "user" else ""
+        result = await repo.run(
+            tx,
             queries.LOCK_AND_CANDIDATES,
-            key=f"{entity_id}|{claim.predicate}",
+            ws,
+            key=fact_key(ws, scope, user_id, entity_id, claim.predicate),
             entity_id=entity_id,
             predicate=claim.predicate,
+            scope=scope,
+            user_id=user_id,
         )
         facts = [Fact(**to_native(r["fact"])) for r in await result.data()]
-        key = (entity_id, claim.predicate, claim.context)
-        chain_before = await chain_edges(tx, *key)
+        key = (entity_id, claim.predicate, claim.context, scope, user_id)
+        chain_before = await chain_edges(tx, *key, workspace_id=ws)
 
         sources: dict[str, list[str]] = {}
         if facts:
-            result = await tx.run(queries.FACT_SOURCES, ids=[f.id for f in facts])
+            result = await repo.run(tx, queries.FACT_SOURCES, ws, ids=[f.id for f in facts])
             sources = {r["id"]: r["sources"] for r in await result.data()}
 
         rels: dict[str, Relation] = {}
@@ -262,7 +283,7 @@ class Worker:
                 plan = plan.model_copy(
                     update={"decision": plan.decision.model_copy(update={"judge": verdict})}
                 )
-        await apply(plan, tx)
+        await apply(plan, tx, ws)
         await self._after_apply(tx, plan, ep, claim, pred, rec)
         return await rec.finish(tx, key, chain_before)
 
@@ -278,12 +299,21 @@ class Worker:
         """In the write's transaction: link dependencies, penalise dependents, settle disputes."""
         created = plan.create[0] if plan.create else None
         if created is not None and claim.depends_on and created.status is not FactStatus.rejected:
-            linked = await link_dependencies(tx, created.id, claim, self._registry)
+            linked = await link_dependencies(
+                tx, created.id, claim, self._registry, ep.workspace_id, created.user_id
+            )
             rec.add_links([(created.id, "DEPENDS_ON", t) for t in linked])
-        rec.add_plan(plan, await propagate(plan.propagate_from, tx, self._cfg))
+        rec.add_plan(plan, await propagate(plan.propagate_from, tx, self._cfg, ep.workspace_id))
         touched = (
             {f.id for f in plan.create} | set(plan.update) | set(plan.decision.affected_fact_ids)
         )
         await settle_touched(
-            tx, sorted(touched), ep=ep, claim=claim, pred=pred, cfg=self._cfg, on_plan=rec.add_plan
+            tx,
+            sorted(touched),
+            ep=ep,
+            claim=claim,
+            pred=pred,
+            cfg=self._cfg,
+            on_plan=rec.add_plan,
+            workspace_id=ep.workspace_id,
         )

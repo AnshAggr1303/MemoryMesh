@@ -19,6 +19,8 @@ def _statements(text: str) -> list[str]:
 
 
 async def apply_schema(driver: AsyncDriver) -> None:
+    # Names are unique per workspace now; the old global constraint would block a second one.
+    await driver.execute_query("DROP CONSTRAINT entity_norm IF EXISTS")
     # Every statement uses IF NOT EXISTS, so reapplying on each start is safe.
     for stmt in _statements(SCHEMA_FILE.read_text()):
         await driver.execute_query(stmt)

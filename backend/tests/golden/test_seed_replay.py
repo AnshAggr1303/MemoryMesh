@@ -287,6 +287,10 @@ def test_as_of_filter_returns_one_fact_valid_to_exclusive(
             as_of=as_of,
             context=None,
             known_at=None,
+            workspace_id="default",  # the query is workspace-scoped (task 7.4)
+            read_scope="user",
+            user_id=None,
+            session_id=None,
         )
 
     got = _db(neo4j_conn, _go)
@@ -323,6 +327,10 @@ def test_status_filter_is_what_hides_refined_and_rejected_facts(
             as_of=datetime(2026, 3, 11, tzinfo=UTC),
             context=None,
             known_at=None,
+            workspace_id="default",  # the query is workspace-scoped (task 7.4)
+            read_scope="user",
+            user_id=None,
+            session_id=None,
         )
         return sorted(r["fact"]["status"] + ":" + r["fact"]["value_norm"] for r in rows)
 

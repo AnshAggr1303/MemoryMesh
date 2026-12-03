@@ -70,6 +70,9 @@ class _Ctx:
             last_confirmed_at=self.ep.occurred_at,
             status=status,
             text=f"{c.subject} {c.predicate} {value_norm} ({c.context})",
+            workspace_id=self.ep.workspace_id,
+            scope=self.ep.scope,
+            user_id=self.ep.user_id or "" if self.ep.scope == "user" else "",
         )
 
     def decision(
