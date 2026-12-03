@@ -33,6 +33,22 @@ export interface Health {
   vector_indexes: number;
 }
 
+export interface ExplainDecision {
+  id: string;
+  type: string;
+  rule_id: string;
+  decided_by: "rule" | "llm" | "human";
+  reason: string;
+  created_at: string;
+  seq: number;
+}
+
+export interface ExplainResult {
+  fact: { id: string; value: string; predicate: string; context: string; status: string; needs_review: boolean };
+  effective_confidence: number;
+  decisions: ExplainDecision[];
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -65,7 +81,7 @@ export const api = {
     const q = new URLSearchParams({ entity, predicate, ...(context ? { context } : {}) });
     return request<unknown[]>(`/memory/history?${q}`);
   },
-  explain: (factId: string) => request<unknown>(`/memory/explain?fact_id=${encodeURIComponent(factId)}`),
+  explain: (factId: string) => request<ExplainResult>(`/memory/explain?fact_id=${encodeURIComponent(factId)}`),
   graph: () => request<GraphSnapshot>("/memory/graph"),
   eventsUrl: () => `${BASE}/memory/events`,
 };

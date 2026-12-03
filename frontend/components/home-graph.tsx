@@ -19,8 +19,9 @@ import {
 import "@xyflow/react/dist/style.css";
 import { motion } from "motion/react";
 import { useGraphStream } from "@/lib/events";
-import { deriveView, type Kind, type ViewEdge, type ViewNode } from "@/lib/graph-view";
+import { deriveView, factKind, type Kind, type ViewEdge, type ViewNode } from "@/lib/graph-view";
 import { layout } from "@/lib/layout";
+import { FactPanel } from "./fact-panel";
 import { cn } from "@/lib/utils";
 
 // Visual spec per node kind, from docs/ui/Main.dc.html.
@@ -103,6 +104,7 @@ function Canvas() {
   const view = useMemo(() => deriveView(graph), [graph]);
   const [pos, setPos] = useState<Record<string, { x: number; y: number }>>({});
   const [selected, setSelected] = useState<string | null>(null);
+  const fact = selected ? graph.facts[selected] : undefined;
   const flow = useReactFlow();
 
   useEffect(() => {
@@ -131,12 +133,13 @@ function Canvas() {
     .map((e) => ({ id: e.id, type: "link", source: e.source, target: e.target, data: { label: e.label, kind: e.kind } }));
 
   return (
+    <>
     <ReactFlow
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
-      onNodeClick={(_, n) => setSelected(n.id)} // 8.3 opens the fact panel from this
+      onNodeClick={(_, n) => setSelected(n.id in graph.facts ? n.id : null)} // entities have no panel
       onPaneClick={() => setSelected(null)}
       nodesDraggable={false}
       nodesConnectable={false}
@@ -145,6 +148,8 @@ function Canvas() {
     >
       <Background className="!hidden" />
     </ReactFlow>
+    {fact && <FactPanel key={fact.id} fact={fact} kind={factKind(fact)} onClose={() => setSelected(null)} />}
+    </>
   );
 }
 
