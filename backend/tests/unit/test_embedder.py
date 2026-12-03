@@ -356,3 +356,26 @@ async def test_bge_query_prefix_is_added_to_questions_only() -> None:
     model.encode_query("which python?")
     model.encode_document("payments uses Python")
     assert seen == [BGE_QUERY_PREFIX + "which python?", "payments uses Python"]
+
+
+# Real-bge look-alike pairs: (a, b, cosine measured with bge-base-en-v1.5, merges?).
+LOOKALIKES = [
+    ("payments-api", "payment-api", 0.975, True),
+    ("payments-api", "payments_api", 0.935, True),
+    ("payments-api", "payments api", 0.959, True),
+    ("billing-api", "billing-api-v2", 0.930, False),  # cosine merges it; the version token splits
+    ("payments-api", "payments-worker", 0.759, False),  # a different service, below ENTITY_MATCH
+]
+
+
+@pytest.mark.case("EMB-ENTITY-THRESHOLD-CHECKED")
+@pytest.mark.parametrize(("a", "b", "_measured", "merges"), LOOKALIKES)
+@pytest.mark.realmodel
+async def test_real_model_lookalike_pairs_resolve_as_expected(
+    a: str, b: str, _measured: float, merges: bool
+) -> None:
+    from app.write.resolve import is_same_entity
+
+    emb = await _real_local_embedder()
+    score = cos(await emb.embed_document(a), await emb.embed_document(b))
+    assert is_same_entity(a, b, score) is merges, f"{a!r}/{b!r} cosine {score:.3f}"

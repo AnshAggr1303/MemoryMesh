@@ -113,7 +113,7 @@ RETURN e.id AS id
 NEAREST_ENTITIES = """
 CALL db.index.vector.queryNodes('entity_vec', $k, $embedding)
 YIELD node
-RETURN node.id AS id, node.embedding AS embedding
+RETURN node.id AS id, node.name_norm AS name_norm, node.embedding AS embedding
 """
 
 ADD_ALIAS = """

@@ -1832,6 +1832,12 @@ EMB-ENTITY-THRESHOLD-CHECKED:
   given: "the entity-resolution fixtures (same-name variants and different services)"
   when: "matched with the local embedder at ENTITY_MATCH from config"
   then: "variants merge and different services do not"
+ENT-VERSION-TOKENS-NO-MERGE:
+  task: "7.3"
+  kind: edge
+  given: "names that differ only in a version or number token, or an explicit alias"
+  when: "resolved, even at cosine above ENTITY_MATCH"
+  then: "billing-api vs billing-api-v2 and service-2 vs service-3 do not merge; alias billing-api-v2 of billing-api merges"
 EMB-BASELINE-SAME-EMBEDDER:
   task: "7.3"
   kind: rule

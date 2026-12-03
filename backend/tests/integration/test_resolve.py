@@ -241,3 +241,28 @@ def test_two_episodes_naming_the_same_service_differently_end_with_one_entity(
     ents = [e["e"] for e in run_db(go)]
     assert len(ents) == 1, "the worker must resolve 'payments service' to payments-api by vector"
     assert "payments service" in ents[0]["aliases"]
+
+
+@pytest.mark.integration
+@pytest.mark.case("ENT-VERSION-TOKENS-NO-MERGE")
+def test_versioned_name_at_high_cosine_creates_a_new_entity(clean_graph: None, run_db: Run) -> None:
+    embed = FakeEmbedder({"payments-api-v2": unit(0.95)})
+
+    async def go(driver: Any) -> tuple[Any, list[dict[str, Any]]]:
+        await _seed_entity(driver, embedding=BASE)
+        return await _resolve(driver, "payments-api-v2", embed), await _entities(driver)
+
+    res, ents = run_db(go)
+    assert res.matched_by == "new" and res.entity_id != "e1"
+    assert len(ents) == 2
+
+
+@pytest.mark.integration
+@pytest.mark.case("ENT-VERSION-TOKENS-NO-MERGE")
+def test_explicit_alias_overrides_the_version_rule(clean_graph: None, run_db: Run) -> None:
+    async def go(driver: Any) -> Any:
+        await _seed_entity(driver, aliases=["payments-api-v2"])
+        return await _resolve(driver, "payments-api-v2", None)
+
+    res = run_db(go)
+    assert (res.entity_id, res.matched_by) == ("e1", "alias")

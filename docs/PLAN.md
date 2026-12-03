@@ -33,6 +33,10 @@ Hosted cloud, sign-in/SSO, billing, review-queue workflow, other domains' predic
 ## Embeddings
 `EMBED_PROVIDER=local|gemini`. Local: query/document prompts, L2-normalised, cached weights, works offline.
 Re-check `ENTITY_MATCH` (0.85) against the entity-resolution tests; change only in config, with evidence in the PR.
+Entity resolution (not the R0–R13 rules): names are normalised (lowercase, `_` and space → `-`) and version/number
+tokens (`v\d+`, standalone `\d+`) are extracted. A vector merge needs cosine ≥ `ENTITY_MATCH` AND equal version
+tokens, because embeddings barely see `-v2` (billing-api/billing-api-v2 scores 0.93). An explicit alias always
+overrides. When unsure, split.
 The eval baseline uses the same embedder, so the comparison stays fair.
 
 ## Scoping

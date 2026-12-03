@@ -17,7 +17,7 @@ from app.read.parse import parse_query
 from app.read.rank import Candidate, drop_shadowed_globals, fuse, rank
 from app.registry import Registry
 from app.write.extract import JsonClient
-from app.write.resolve import cosine, normalise_name
+from app.write.resolve import cosine, is_same_entity, normalise_name
 
 log = logging.getLogger("app.read.search")
 Embed = Callable[[str], Awaitable[list[float]]]
@@ -127,7 +127,7 @@ async def _unknown(
                 if any(
                     r["embedding"] is not None
                     and len(r["embedding"]) == len(vec)
-                    and cosine(vec, r["embedding"]) >= cfg.ENTITY_MATCH - 1e-9
+                    and is_same_entity(name, str(r["name_norm"]), cosine(vec, r["embedding"]), cfg)
                     for r in near
                 ):
                     continue
