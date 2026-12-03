@@ -1,5 +1,5 @@
 CREATE CONSTRAINT entity_id   IF NOT EXISTS FOR (e:Entity)   REQUIRE e.id IS UNIQUE;
-CREATE CONSTRAINT entity_norm IF NOT EXISTS FOR (e:Entity)   REQUIRE e.name_norm IS UNIQUE;
+CREATE CONSTRAINT entity_ws_norm IF NOT EXISTS FOR (e:Entity) REQUIRE (e.workspace_id, e.name_norm) IS UNIQUE;
 CREATE CONSTRAINT fact_id     IF NOT EXISTS FOR (f:Fact)     REQUIRE f.id IS UNIQUE;
 CREATE CONSTRAINT episode_id  IF NOT EXISTS FOR (ep:Episode) REQUIRE ep.id IS UNIQUE;
 CREATE CONSTRAINT episode_hash IF NOT EXISTS FOR (ep:Episode) REQUIRE ep.content_hash IS UNIQUE;

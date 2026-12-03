@@ -9,8 +9,8 @@ from uuid import uuid4
 
 from neo4j import AsyncManagedTransaction
 
-from app.config import THRESHOLDS, Thresholds
-from app.graph import queries
+from app.config import DEFAULT_WORKSPACE, THRESHOLDS, Thresholds
+from app.graph import queries, repo
 
 Embedder = Callable[[str], Awaitable[list[float]]]
 _CANDIDATES = 3  # the index is approximate: take a few and pick by exact cosine
@@ -56,18 +56,21 @@ async def resolve_entity(
     name: str,
     embed: Embedder | None = None,
     cfg: Thresholds = THRESHOLDS,
+    workspace_id: str = DEFAULT_WORKSPACE,
 ) -> Resolution:
     """Find the entity a name refers to, or create it. An embedder failure propagates: guessing
     'new' would silently split one service into two."""
     norm = normalise_name(name)
-    result = await tx.run(queries.FIND_ENTITY, norm=norm)
+    result = await repo.run(tx, queries.FIND_ENTITY, workspace_id, norm=norm)
     record = await result.single()
     if record is not None:  # an exact name counts as an alias
         return Resolution(str(record["id"]), "alias")
 
     vector = await embed(name) if embed is not None else None
     if vector is not None:
-        result = await tx.run(queries.NEAREST_ENTITIES, k=_CANDIDATES, embedding=vector)
+        result = await repo.run(
+            tx, queries.NEAREST_ENTITIES, workspace_id, k=_CANDIDATES, embedding=vector
+        )
         scored = [
             (sim, str(r["id"]))
             for r in await result.data()
@@ -76,12 +79,20 @@ async def resolve_entity(
         ]
         if scored:
             _, entity_id = max(scored)
-            await (await tx.run(queries.ADD_ALIAS, id=entity_id, alias=norm)).consume()
+            await (
+                await repo.run(tx, queries.ADD_ALIAS, workspace_id, id=entity_id, alias=norm)
+            ).consume()
             return Resolution(entity_id, "vector")
 
     # MERGE on the unique name_norm: if another worker created it first, we get theirs.
-    result = await tx.run(
-        queries.MERGE_ENTITY, norm=norm, id=uuid4().hex, name=name.strip(), embedding=vector
+    result = await repo.run(
+        tx,
+        queries.MERGE_ENTITY,
+        workspace_id,
+        norm=norm,
+        id=uuid4().hex,
+        name=name.strip(),
+        embedding=vector,
     )
     record = await result.single()
     assert record is not None
