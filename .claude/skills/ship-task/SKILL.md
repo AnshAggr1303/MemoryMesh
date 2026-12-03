@@ -53,6 +53,12 @@ whenever a step says STOP.
 Run the exact check from the issue's **Done when** and keep its output for the PR.
 If it fails, go back to step 4. After 3 failed attempts → STOP and report what fails.
 
+**UI tasks (screenshot in the done-when):** run `make dev-reset` first, so the graph is the clean
+seed, then start the API (`USE_FAKES=1`) and `pnpm dev`, take the screenshot into
+`docs/ui/screenshots/`, and stop the servers. If a screenshot is still impossible, do not STOP:
+open the PR anyway with the line `Screenshot: pending (human)` in the body, label it
+`needs-human`, and move on to the next task.
+
 ## 6. Self-review
 
 - Use the **reviewer** subagent with: the issue number, `git diff main...HEAD`, and the spec sections.
