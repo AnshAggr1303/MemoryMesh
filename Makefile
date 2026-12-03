@@ -5,7 +5,7 @@
 PY ?= $(if $(wildcard $(CURDIR)/.venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
 TASK ?=
 
-.PHONY: check lint type test-unit test-int test-net cases
+.PHONY: check lint type test-unit test-int test-net cases dev-reset
 
 check: lint type test-unit
 
@@ -31,3 +31,10 @@ test-net:
 
 cases:
 	$(PY) scripts/check_cases.py $(if $(TASK),--task $(TASK),)
+
+# Wipes ONLY this project's local dev Neo4j volume (docker compose down -v), starts it again and
+# replays the seed. Integration tests share this database, so they wipe it too.
+dev-reset:
+	docker compose down -v
+	docker compose up -d --wait neo4j
+	$(PY) scripts/dev_seed.py
