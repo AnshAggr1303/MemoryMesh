@@ -34,8 +34,14 @@ for ((i = 1; i <= MAX; i++)); do
     -q "[.[] | select(.body | test(\"(?i)closes #$N([^0-9]|$)\"))][0].number // empty")
   RISK=0
   gh issue view "$N" --json labels -q '.labels[].name' | grep -qx 'risk:high' && RISK=1
+  # A PR already labelled needs-human (any risk, e.g. a UI task without a screenshot) waits for a
+  # person: do not poll it for 45 min, carry on with the next task.
+  HUMAN=0
+  if [[ -n "$PR" ]] && gh pr view "$PR" --json labels -q '.labels[].name' | grep -qx 'needs-human'; then
+    HUMAN=1
+  fi
 
-  if [[ -n "$PR" && $RISK == 0 ]]; then
+  if [[ -n "$PR" && $RISK == 0 && $HUMAN == 0 ]]; then
     # Claude only requests auto-merge; CI is polled here, in bash (max 45 min).
     PSTATE=OPEN
     for ((t = 0; t < 90; t++)); do
@@ -60,11 +66,11 @@ for ((i = 1; i <= MAX; i++)); do
 
   STATE=$(gh issue view "$N" --json state -q .state)
   if [[ "$STATE" != "CLOSED" ]]; then
-    if [[ -n "$PR" && $RISK == 1 ]]; then
+    if [[ -n "$PR" && ( $RISK == 1 || $HUMAN == 1 ) ]]; then
       gh label create needs-human --color D93F0B --description "Waiting for a human review" 2>/dev/null || true
       gh pr edit "$PR" --add-label needs-human
       gh issue edit "$N" --add-label needs-human
-      echo "Issue #$N (risk:high): PR #$PR labelled needs-human. Moving on."
+      echo "Issue #$N: PR #$PR labelled needs-human. Moving on."
       continue
     fi
     echo "Issue #$N is still open and has no review-waiting PR (hit a STOP). See $LOG"
