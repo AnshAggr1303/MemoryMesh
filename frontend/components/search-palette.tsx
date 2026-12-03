@@ -36,6 +36,7 @@ export function SearchPalette() {
   const { asOf } = useAsOf();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  const [asked, setAsked] = useState(""); // the question the shown answer belongs to
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SearchResult | null>(null);
@@ -74,6 +75,7 @@ export function SearchPalette() {
     if (!text.trim()) return;
     const mine = ++run.current;
     setQ(text);
+    setAsked(text);
     setBusy(true);
     setError(null);
     setResult(null);
@@ -230,7 +232,7 @@ export function SearchPalette() {
                       checked={compare}
                       onChange={(e) => {
                         setCompare(e.target.checked);
-                        if (e.target.checked && baseline === null) fetchBaseline(q, run.current);
+                        if (e.target.checked && baseline === null) fetchBaseline(asked, run.current);
                       }}
                       className="size-[15px] accent-ink"
                     />

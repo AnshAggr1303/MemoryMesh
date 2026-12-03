@@ -47,7 +47,7 @@ async def ask(body: AskIn, request: Request) -> dict[str, Any]:
     try:
         outcome = await runner.ask({"question": body.query})
     except Exception as exc:  # the provider failed; the console shows a message, not a trace
-        raise HTTPException(502, f"Baseline failed: {exc}") from exc
+        raise HTTPException(502, "Baseline failed: the model provider returned an error") from exc
     return {
         "answer_value": outcome.value,
         "citations": outcome.citations,
