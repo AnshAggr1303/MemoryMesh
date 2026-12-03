@@ -1987,6 +1987,58 @@ EVAL-REPORT-JSON-SCHEMA:
   when: "results_multiseed.json is written"
   then: "it validates against the schema the UI reads (systems, seeds, categories, mean, spread, decision match)"
 
+# ---------- 7.7 default context ----------
+CTX-UNQUALIFIED-DEFAULTS-PROD:
+  task: "7.7"
+  kind: rule
+  given: "a claim about a service whose text names no environment"
+  when: "extracted and stored"
+  then: "its context is DEFAULT_CONTEXT ('prod' from config), not 'global'; a named environment (staging) is kept as written"
+CTX-UNQUALIFIED-SUPERSEDES-PROD:
+  task: "7.7"
+  kind: integration
+  given: "payments-api runs_python 3.12.4 in prod, and the ops_chat message 'We moved payments-api to Python 3.13'"
+  when: "the message is ingested"
+  then: "the new fact supersedes prod 3.12.4 instead of coexisting with it"
+CTX-GOLDEN-UNCHANGED:
+  task: "7.7"
+  kind: regression
+  given: "the seed replay E1-E11"
+  when: "replayed after the default-context change"
+  then: "final facts are byte-identical to the golden file"
+
+# ---------- 8.9 UI polish ----------
+UI-SEARCH-CHIP-DATE-PAIRING:
+  task: "8.9"
+  kind: rule
+  given: "an answer citing 3.12.4 from deploy_log (Mar 12) and staging 3.13 from health_check (Mar 5)"
+  when: "the source chips are built"
+  then: "each chip carries its own source and date: 3.12.4 <- deploy_log Mar 12, 3.13 <- health_check Mar 5"
+UI-SEARCH-MARKERS-STRIPPED:
+  task: "8.9"
+  kind: rule
+  given: "flag or answer text containing markers such as [F1] and [F2]"
+  when: "it is rendered"
+  then: "no raw [F<n>] marker is shown"
+UI-TIMELINE-ASOF-MAX-TODAY:
+  task: "8.9"
+  kind: rule
+  given: "the Timeline as-of slider"
+  when: "its range is computed"
+  then: "the maximum is today, never a future date"
+UI-TIMELINE-ASOF-VALUE-VALID-ONLY:
+  task: "8.9"
+  kind: rule
+  given: "the seed facts, including refined and rejected ones"
+  when: "the value for payments-api runs_python is looked up at as_of"
+  then: "only facts valid at as_of with status current or historical count (never refined or rejected); at today it reads 3.12.4"
+UI-TIMELINE-LEARNED-BELIEF:
+  task: "8.9"
+  kind: rule
+  given: "the seed decisions in recorded order, including the backfilled 3.11 correction on Apr 2"
+  when: "the 'When learned' lane is built"
+  then: "it shows what memory believed was CURRENT: 3.10, 3.12 (Mar 2), 3.12.4 (Mar 12), now; a backfilled fact is never the current belief; a marker at Apr 2 reads 'corrected history: 3.11 in Feb'"
+
 # ---------- 8.8 MCP ----------
 MCP-TOOLS-LISTED:
   task: "8.8"
