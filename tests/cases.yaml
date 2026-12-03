@@ -1920,6 +1920,36 @@ AUTH-KEY-NOT-LOGGED:
   given: "a request with a key"
   when: "logs are captured"
   then: "the key value never appears"
+AUTH-SSE-WORKSPACE-FILTER:
+  task: "7.5"
+  kind: api
+  given: "keys for workspaces A and B, both streaming /memory/events, and a write in A"
+  when: "the write is applied"
+  then: "the A stream gets the events, the B stream gets none; a user-scoped event reaches only that user"
+AUTH-DELETE-USER-KEY-SCOPED:
+  task: "7.5"
+  kind: api
+  given: "a user of workspace A"
+  when: "DELETE /memory/users/{id} with no key, and with workspace B's key"
+  then: "401 without a key; with B's key nothing of A is deleted"
+AUTH-SCOPE-USER-READS:
+  task: "7.5"
+  kind: api
+  given: "workspace facts, user U's facts and user V's facts"
+  when: "GET /memory/graph, /memory/explain and /memory/episodes with scope=user as U"
+  then: "U's own and the workspace facts come back, never V's"
+AUTH-LOOKUP-NO-RECALL-LOSS:
+  task: "7.5"
+  kind: integration
+  given: "3 workspaces, where workspace A has fewer matches than the other two combined"
+  when: "a vector, text and entity lookup runs from A"
+  then: "all of A's matches are returned (the workspace filter is in the query or top-k is raised first)"
+AUTH-DELETE-USER-RECOMPUTES-CONFIDENCE:
+  task: "7.5"
+  kind: integration
+  given: "a workspace fact with two sources, one of them from user U"
+  when: "user U is deleted"
+  then: "the fact's confidence is recomputed from the remaining source"
 
 # ---------- 7.6 eval freeze ----------
 EVAL-FROZEN-SHA-IN-REPORT:
