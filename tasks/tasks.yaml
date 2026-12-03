@@ -342,10 +342,10 @@ tasks:
     area: read
     risk: normal
     spec: ["docs/PLAN.md#auth"]
-    goal: "Self-host auth: MEMORYMESH_API_KEYS in .env maps key -> workspace_id. Every endpoint except /admin/health needs X-API-Key; the key decides the workspace (never a client-supplied workspace_id). Keys compared in constant time, never logged."
-    done_when: "API tests pass; console and scripts read the key from env"
+    goal: "Self-host auth: MEMORYMESH_API_KEYS in .env maps key -> workspace_id. Every endpoint except /admin/health needs X-API-Key; the key decides the workspace (never a client-supplied workspace_id). Keys compared in constant time, never logged. Isolation: SSE /memory/events is filtered by the key's workspace (and user scope where applicable); DELETE /memory/users/{id} needs the key and deletes only inside that workspace; /graph, /explain and /episodes respect scope=user (own + workspace facts only); vector/text/entity lookups filter by workspace inside the query or raise top-k before filtering (tested with 3 workspaces); deleting a user recomputes confidence of workspace facts that lose a source; docs/spec.md shows the (workspace_id, name_norm) constraint."
+    done_when: "API tests pass; console and scripts read the key from env; the five isolation cases pass; docs/spec.md updated"
     depends_on: ["7.4"]
-    cases: [AUTH-MISSING-KEY-401, AUTH-WRONG-KEY-401, AUTH-KEY-PICKS-WORKSPACE, AUTH-HEALTH-OPEN, AUTH-KEY-NOT-LOGGED]
+    cases: [AUTH-MISSING-KEY-401, AUTH-WRONG-KEY-401, AUTH-KEY-PICKS-WORKSPACE, AUTH-HEALTH-OPEN, AUTH-KEY-NOT-LOGGED, AUTH-SSE-WORKSPACE-FILTER, AUTH-DELETE-USER-KEY-SCOPED, AUTH-SCOPE-USER-READS, AUTH-LOOKUP-NO-RECALL-LOSS, AUTH-DELETE-USER-RECOMPUTES-CONFIDENCE]
 
   - id: "8.8"
     title: "feat(mcp): MemoryMesh MCP server (remember, recall, history, why)"
