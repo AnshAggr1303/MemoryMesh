@@ -107,7 +107,10 @@ export function buildLane(k: LaneKey, rows: ExplainResult[], end: number, withEn
 
 // The value a lane shows at `at` in valid time; later claims about the past count (that's the point).
 export function valueAt(lane: Lane, at: number): string | null {
-  const hit = lane.valid.bars.find((b) => b.from <= at && at < b.to);
+  // Open-ended facts (no valid_to) still hold at the right edge of the slider.
+  const hit = lane.facts.find(
+    (f) => f.status !== "rejected" && t(f.valid_from) <= at && (!f.valid_to || at < t(f.valid_to)),
+  );
   return hit ? hit.value : null;
 }
 
