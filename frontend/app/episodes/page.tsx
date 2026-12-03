@@ -169,7 +169,7 @@ export default function Page() {
                     </div>
                     <div className="flex gap-2.5">
                       <span className="w-16 text-[#8E8A80]">Decided</span>
-                      <span>{last ? last.reason : ep.status === "failed" ? (ep.error ?? "Failed.") : "Still thinking…"}</span>
+                      <span>{last ? last.reason : ep.status === "failed" ? (ep.error ?? "Failed.") : ep.status === "done" ? "No fact found in this text." : "Still thinking…"}</span>
                     </div>
                     <div className="flex gap-2.5">
                       <span className="w-16 text-[#8E8A80]">From</span>

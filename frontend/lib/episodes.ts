@@ -21,7 +21,7 @@ const CONFLICTS = new Set(["REJECT", "DISPUTE", "SUPERSEDE", "BACKFILL", "RESOLV
 export function opOf(ep: EpisodeRow): { label: string; color: string } {
   if (ep.status === "failed") return { label: "Failed", color: "#A3324A" };
   const d = ep.decisions[0];
-  if (!d) return { label: "Working…", color: "#8E8A80" };
+  if (!d) return ep.status === "done" ? { label: "No claim", color: "#8E8A80" } : { label: "Working…", color: "#8E8A80" };
   return OPS[d.type] ?? { label: d.type, color: "#8E8A80" };
 }
 
