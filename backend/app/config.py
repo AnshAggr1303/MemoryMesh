@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     neo4j_user: str = "neo4j"
     neo4j_password: str = "testpassword"
     use_fakes: bool = False  # USE_FAKES=1: offline fakes instead of the LLM (tests, CI, demos)
+    cors_origins: str = "http://localhost:3000"  # CORS_ORIGINS, comma-separated: the console
     workers: int = 1  # WORKERS: stage-B consumers; one keeps replays deterministic
 
 

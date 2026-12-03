@@ -1,8 +1,5 @@
+import { HomeGraph } from "@/components/home-graph";
+
 export default function Page() {
-  return (
-    <div className="p-6">
-      <h1 className="text-lg font-medium">Home</h1>
-      <p className="mt-1 text-muted">The graph lands in task 8.2.</p>
-    </div>
-  );
+  return <HomeGraph />;
 }
