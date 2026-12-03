@@ -1,8 +1,6 @@
+import { redirect } from "next/navigation";
+
+// Search is a palette now (⌘K); the old route lands on the graph.
 export default function Page() {
-  return (
-    <div className="p-6">
-      <h1 className="text-lg font-medium">Search</h1>
-      <p className="mt-1 text-muted">Search lands in task 8.4.</p>
-    </div>
-  );
+  redirect("/");
 }
