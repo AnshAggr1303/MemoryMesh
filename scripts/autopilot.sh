@@ -29,7 +29,9 @@ for ((i = 1; i <= MAX; i++)); do
   jq -r '.result' "$LOG" | tail -n 30
 
   if [[ $STATUS -ne 0 ]]; then echo "Task #$N failed (exit $STATUS). See $LOG"; exit 1; fi
-  PR=$(gh pr list --state all --search "Closes #$N in:body" --json number -q '.[0].number')
+  # Match the body ourselves: the search index lags, and "#1" must not match "#10".
+  PR=$(gh pr list --state all --limit 100 --json number,body \
+    -q "[.[] | select(.body | test(\"(?i)closes #$N([^0-9]|$)\"))][0].number // empty")
   RISK=0
   gh issue view "$N" --json labels -q '.labels[].name' | grep -qx 'risk:high' && RISK=1
 
@@ -39,6 +41,10 @@ for ((i = 1; i <= MAX; i++)); do
     for ((t = 0; t < 90; t++)); do
       PSTATE=$(gh pr view "$PR" --json state -q .state)
       [[ "$PSTATE" != OPEN ]] && break
+      # A PR that fell behind main cannot auto-merge: bring it up to date; CI then re-runs.
+      if [[ "$(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)" == BEHIND ]]; then
+        gh pr update-branch "$PR" >/dev/null 2>&1 || true
+      fi
       FAILED=$(gh pr checks "$PR" 2>/dev/null | awk -F'\t' '$2=="fail"{print $1}' | paste -sd, -)
       if [[ -n "$FAILED" ]]; then echo "PR #$PR: required check failed ($FAILED). Stopping."; exit 1; fi
       sleep 30
