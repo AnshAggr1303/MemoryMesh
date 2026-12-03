@@ -33,6 +33,7 @@ class BaselineRunner:
         self.config, self.client, self.embedder = config, client, embedder
         self.episodes = episodes if episodes is not None else load_timeline()
         self._vectors: dict[str, list[float]] = {}
+        self.last_snippets: list[Any] = []  # episodes the latest ask put in the prompt
 
     async def _episode_vector(self, episode: Any) -> list[float]:
         if episode.id not in self._vectors:  # once per episode, then reused
@@ -46,6 +47,7 @@ class BaselineRunner:
         for ep in self.episodes:
             scored.append((_cosine(qvec, await self._episode_vector(ep)), ep))
         top = [ep for _, ep in sorted(scored, key=lambda t: -t[0])[: cfg.top_k]]
+        self.last_snippets = top
         block = "\n".join(
             f"[F{i}] {e.source_name} · {e.source_type} · trust {e.trust:.2f} · "
             f'{e.occurred_at:%Y-%m-%d}\n     "{e.text}"'

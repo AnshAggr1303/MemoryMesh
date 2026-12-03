@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Network } from "lucide-react";
 import { Rail } from "./rail";
 import { ScopeSwitch } from "./scope-switch";
-import { SearchPill } from "./search-pill";
+import { SearchPalette } from "./search-palette";
 
 export function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -11,7 +11,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <Network size={22} strokeWidth={1.6} />
         <span className="text-[17px] font-semibold tracking-tight">MemoryMesh</span>
       </Link>
-      <SearchPill />
+      <SearchPalette />
       <ScopeSwitch />
       <Rail />
       <main className="absolute inset-0 pl-[72px] pt-[76px]">{children}</main>

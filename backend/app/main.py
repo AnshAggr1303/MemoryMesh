@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import admin, memory
+from app.api import admin, baseline, memory
 from app.clock import Clock, SystemClock
 from app.config import get_settings
 from app.events import EventHub
@@ -82,4 +82,5 @@ def create_app(
     )
     app.include_router(admin.router)
     app.include_router(memory.router)
+    app.include_router(baseline.router)
     return app

@@ -80,6 +80,36 @@ export interface ExplainResult {
   decisions: ExplainDecision[];
 }
 
+export interface EpisodeRef {
+  id: string;
+  source_name: string;
+  source_type: string;
+  trust: number;
+  occurred_at: string;
+  text: string;
+}
+
+export interface SearchFact {
+  fact: ExplainResult["fact"] & { value_norm: string };
+  entity_name: string;
+  score: number;
+  effective_confidence: number;
+  sources: EpisodeRef[];
+  flags: ("disputed" | "needs_review" | "implicit_time")[];
+}
+
+export interface SearchResult {
+  as_of: string;
+  facts: SearchFact[];
+  answer: { answer_value: string | null; answer_text: string; citations: string[]; caveats: string[] } | null;
+}
+
+export interface BaselineAnswer {
+  answer_value: string | null;
+  citations: string[];
+  snippets: EpisodeRef[];
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -107,7 +137,9 @@ export const api = {
   add: (body: EpisodeIn, wait = false) =>
     request<AddResult>(`/memory/add?wait=${wait}`, { method: "POST", body: JSON.stringify(body) }),
   search: (body: SearchQuery) =>
-    request<unknown>("/memory/search", { method: "POST", body: JSON.stringify(body) }),
+    request<SearchResult>("/memory/search", { method: "POST", body: JSON.stringify(body) }),
+  baselineAsk: (query: string) =>
+    request<BaselineAnswer>("/baseline/ask", { method: "POST", body: JSON.stringify({ query }) }),
   history: (entity: string, predicate: string, context?: string) => {
     const q = new URLSearchParams({ entity, predicate, ...(context ? { context } : {}) });
     return request<ExplainResult[]>(`/memory/history?${q}`);
