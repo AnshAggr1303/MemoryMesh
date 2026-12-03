@@ -13,6 +13,7 @@ from app.config import get_settings
 from app.main import create_app
 from app.models import Claim, Episode
 from factories import claim, episode_in
+from fakes import HashEmbedder
 
 
 @pytest.fixture
@@ -88,7 +89,9 @@ def test_adding_same_episode_twice_via_api_gives_same_id_and_one_decision(
 @pytest.mark.case("API-EPISODE-STATUS")
 def test_episode_status_moves_pending_to_processing_to_done(clean_graph: None) -> None:
     ext = GatedExtractor()
-    with TestClient(create_app(extractor=ext)) as c:
+    # A fake embedder: without USE_FAKES the app would load the real local model (~9 s), which
+    # ate the poll deadline.
+    with TestClient(create_app(extractor=ext, embed=HashEmbedder())) as c:
         r = c.post("/memory/add", json=_body())
         assert r.status_code == 200
         eid = r.json()["episode_id"]
