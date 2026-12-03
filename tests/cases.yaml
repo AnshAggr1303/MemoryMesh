@@ -2044,3 +2044,9 @@ API-CORS-CONSOLE-ORIGIN:
   given: "a browser at the console origin asks for /memory/events"
   when: "the API answers the preflight and the stream request"
   then: "the console origin is allowed, another origin is not"
+API-GRAPH-SNAPSHOT:
+  task: "none"
+  kind: integration
+  given: "a graph already stored, and an app that started afterwards (no events in its ring buffer)"
+  when: "GET /memory/graph"
+  then: "it returns every fact in the UI's fact shape and the ABOUT/SUPERSEDES/... edges"

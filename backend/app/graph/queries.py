@@ -321,3 +321,19 @@ WHERE f.id IN $ids AND b.status <> 'current'
 RETURN f.id AS id, e.name AS entity, b.predicate AS predicate, b.value AS value,
        b.status AS status
 """
+
+# Everything the home graph draws, for a page load before any event arrives.
+GRAPH_FACTS = """
+MATCH (f:Fact)-[:ABOUT]->(e:Entity)
+RETURN f {.id, .entity_id, .predicate, .value, .context, .status, .confidence,
+          .valid_from, .valid_to, .needs_review} AS f, e.name AS entity_name
+ORDER BY f.id
+"""
+
+GRAPH_EDGES = """
+MATCH (a:Fact)-[r:SUPERSEDES|REFINES|CONFLICTS_WITH|DEPENDS_ON]->(b:Fact)
+RETURN a.id AS `from`, b.id AS `to`, type(r) AS type
+UNION
+MATCH (f:Fact)-[:ABOUT]->(e:Entity)
+RETURN f.id AS `from`, e.id AS `to`, 'ABOUT' AS type
+"""

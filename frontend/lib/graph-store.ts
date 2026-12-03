@@ -38,6 +38,24 @@ export const emptyGraph: GraphState = { facts: {}, entities: {}, edges: {}, last
 
 const edgeKey = (e: GraphEdge) => `${e.type}|${e.from}|${e.to}`;
 
+export interface GraphSnapshot {
+  facts: FactView[];
+  edges: GraphEdge[];
+}
+
+// The stored graph on page load. Anything the event stream already delivered wins: it is newer.
+export function applySnapshot(state: GraphState, snap: GraphSnapshot): GraphState {
+  const facts = { ...state.facts };
+  const entities = { ...state.entities };
+  for (const f of snap.facts) {
+    if (!facts[f.id]) facts[f.id] = f;
+    if (!entities[f.entity_id]) entities[f.entity_id] = f.entity_name;
+  }
+  const edges = { ...state.edges };
+  for (const e of snap.edges) edges[edgeKey(e)] ??= e;
+  return { ...state, facts, entities, edges };
+}
+
 export function applyEvent(state: GraphState, ev: StreamEvent): GraphState {
   if (ev.seq <= state.lastSeq) return state; // already applied
   const next: GraphState = { ...state, lastSeq: ev.seq };
