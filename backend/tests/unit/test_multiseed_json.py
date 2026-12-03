@@ -26,8 +26,8 @@ def _check_group(group: dict[str, Any]) -> None:
     assert isinstance(group["seeds"], list) and group["seeds"]
     for system in ("memorymesh", "baseline"):
         cats = group["qa"][system]
-        assert "overall" in cats
-        for stat in cats.values():
+        assert cats["overall"] is not None
+        for stat in (c for c in cats.values() if c is not None):  # unanswered categories: null
             assert STAT_KEYS <= stat.keys()
             assert 0 <= stat["min"] <= stat["mean"] <= stat["max"] <= 1
             assert stat["spread"] >= 0
