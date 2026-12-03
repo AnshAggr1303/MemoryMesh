@@ -63,7 +63,19 @@ export interface ExplainDecision {
 }
 
 export interface ExplainResult {
-  fact: { id: string; value: string; predicate: string; context: string; status: string; needs_review: boolean };
+  fact: {
+    id: string;
+    entity_id: string;
+    value: string;
+    predicate: string;
+    context: string;
+    status: string;
+    needs_review: boolean;
+    confidence: number;
+    valid_from: string;
+    valid_to: string | null;
+    recorded_at: string;
+  };
   effective_confidence: number;
   decisions: ExplainDecision[];
 }
@@ -98,7 +110,7 @@ export const api = {
     request<unknown>("/memory/search", { method: "POST", body: JSON.stringify(body) }),
   history: (entity: string, predicate: string, context?: string) => {
     const q = new URLSearchParams({ entity, predicate, ...(context ? { context } : {}) });
-    return request<unknown[]>(`/memory/history?${q}`);
+    return request<ExplainResult[]>(`/memory/history?${q}`);
   },
   explain: (factId: string) => request<ExplainResult>(`/memory/explain?fact_id=${encodeURIComponent(factId)}`),
   episodes: () => request<EpisodeRow[]>("/memory/episodes"),
