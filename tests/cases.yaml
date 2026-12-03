@@ -2038,3 +2038,9 @@ INFRA-GUARD-BLOCKS-MAIN-AND-FORCE:
   given: "a push to main (also as HEAD:main), a force push, or a merge with the admin flag"
   when: "guard_bash checks the command"
   then: "it is blocked"
+API-CORS-CONSOLE-ORIGIN:
+  task: "8.2"
+  kind: regression
+  given: "a browser at the console origin asks for /memory/events"
+  when: "the API answers the preflight and the stream request"
+  then: "the console origin is allowed, another origin is not"

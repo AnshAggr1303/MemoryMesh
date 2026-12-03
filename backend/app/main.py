@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import admin, memory
 from app.clock import Clock, SystemClock
@@ -74,6 +75,11 @@ def create_app(
             await driver.close()
 
     app = FastAPI(title="MemoryMesh", lifespan=lifespan)
+    # The console runs on another origin and reads /memory/events from the browser.
+    origins = [o.strip() for o in get_settings().cors_origins.split(",") if o.strip()]
+    app.add_middleware(
+        CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"]
+    )
     app.include_router(admin.router)
     app.include_router(memory.router)
     return app
