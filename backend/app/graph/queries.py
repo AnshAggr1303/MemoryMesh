@@ -149,6 +149,18 @@ RETURN d {.*} AS decision
 ORDER BY d.created_at, d.seq, d.id
 """
 
+LIST_EPISODES = """
+MATCH (ep:Episode)
+RETURN ep {.*} AS ep
+ORDER BY ep.occurred_at DESC, ep.ingested_at DESC
+"""
+
+LIST_EPISODE_DECISIONS = """
+MATCH (d:Decision)-[:FROM_EPISODE]->(ep:Episode)
+RETURN ep.id AS episode_id, d {.*} AS decision
+ORDER BY d.created_at, d.seq, d.id
+"""
+
 
 # --- recovery: propagation, dependencies, disputes (spec 1.4, 1.6, 2C) -----------------------
 

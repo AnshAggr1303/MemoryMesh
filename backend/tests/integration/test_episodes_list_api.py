@@ -28,7 +28,9 @@ def test_episodes_list_newest_first_with_decisions(use_fakes: None, clean_graph:
         rows = c.get("/memory/episodes").json()
     assert len(rows) == 1
     row = rows[0]
-    assert {"id", "text", "source_name", "source_type", "trust", "occurred_at", "status"} <= set(row)
+    assert {"id", "text", "source_name", "source_type", "trust", "occurred_at", "status"} <= set(
+        row
+    )
     assert row["status"] == "done"
     assert [d["type"] for d in row["decisions"]] == ["NEW"]
 
