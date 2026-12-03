@@ -19,7 +19,9 @@ test-unit:
 	cd backend && $(PY) -m pytest -q --strict-markers -m "not integration and not network and not realmodel"
 
 test-int:
-	cd backend && $(PY) -m pytest -q --strict-markers -m integration
+	# Fakes by default, like CI: otherwise an app without a fake embedder loads the real local
+	# model (~9 s). Override with `make test-int USE_FAKES=0`; real-model checks: make test-model.
+	cd backend && USE_FAKES=$(or $(USE_FAKES),1) $(PY) -m pytest -q --strict-markers -m integration
 
 test-model:
 	# Loads the real local embedding model once (offline once cached).
