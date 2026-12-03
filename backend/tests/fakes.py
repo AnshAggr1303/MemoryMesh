@@ -90,3 +90,8 @@ class HashEmbedder:
         if norm == 1.0 and not any(v):
             v[0] = 1.0  # never a zero vector: cosine is undefined for it
         return [x / norm for x in v]
+
+    async def embed_query(self, text: str) -> list[float]:
+        return await self(text)
+
+    embed_document = embed_query

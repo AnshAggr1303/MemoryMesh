@@ -1,6 +1,7 @@
 """Entity resolution (spec 2B): alias or name, then vector match, else create."""
 
 import math
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
@@ -28,7 +29,26 @@ class Resolution:
 
 
 def normalise_name(name: str) -> str:
-    return " ".join(name.lower().split())
+    """Lowercase, with '_' and spaces as '-', so 'payments_api' and 'Payments API' are one name."""
+    return "-".join(name.lower().replace("_", " ").split())
+
+
+_VERSION_TOKEN = re.compile(r"v?\d+")
+
+
+def version_tokens(name: str) -> tuple[str, ...]:
+    """The 'v2' / '3' parts of a name. Embeddings barely see them, so they must match exactly."""
+    parts = re.split(r"[^a-z0-9]+", normalise_name(name))
+    return tuple(p for p in parts if _VERSION_TOKEN.fullmatch(p))
+
+
+def is_same_entity(
+    name_a: str, name_b: str, similarity: float, cfg: Thresholds = THRESHOLDS
+) -> bool:
+    """Vector match rule: similar enough AND the same version tokens. When unsure, split."""
+    return similarity >= cfg.ENTITY_MATCH - _EPS and version_tokens(name_a) == version_tokens(
+        name_b
+    )
 
 
 async def resolve_entity(
@@ -49,15 +69,15 @@ async def resolve_entity(
     if vector is not None:
         result = await tx.run(queries.NEAREST_ENTITIES, k=_CANDIDATES, embedding=vector)
         scored = [
-            (cosine(vector, r["embedding"]), str(r["id"]))
+            (sim, str(r["id"]))
             for r in await result.data()
             if r["embedding"] is not None and len(r["embedding"]) == len(vector)
+            if is_same_entity(norm, str(r["name_norm"]), sim := cosine(vector, r["embedding"]), cfg)
         ]
         if scored:
-            best, entity_id = max(scored)
-            if best >= cfg.ENTITY_MATCH - _EPS:
-                await (await tx.run(queries.ADD_ALIAS, id=entity_id, alias=norm)).consume()
-                return Resolution(entity_id, "vector")
+            _, entity_id = max(scored)
+            await (await tx.run(queries.ADD_ALIAS, id=entity_id, alias=norm)).consume()
+            return Resolution(entity_id, "vector")
 
     # MERGE on the unique name_norm: if another worker created it first, we get theirs.
     result = await tx.run(

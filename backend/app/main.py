@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.events import EventHub
 from app.graph.db import apply_schema, make_driver
 from app.llm.client import LLMClient
+from app.llm.embedder import build_embedder
 from app.llm.fakes import FakeJudge, SeedReplayExtractor
 from app.llm.judge import LLMJudge
 from app.registry import load_registry
@@ -23,6 +24,7 @@ def create_app(
     extractor: Extractor | None = None,
     judge: Judge | None = None,
     embed: Embedder | None = None,
+    embed_query: Embedder | None = None,
     llm: JsonClient | None = None,
     clock: Clock | None = None,
     workers: int | None = None,
@@ -35,6 +37,7 @@ def create_app(
         driver = make_driver(settings)
         await apply_schema(driver)
         ext, jdg, emb, query_llm = extractor, judge, embed, llm
+        emb_query = embed_query
         registry = load_registry()
         if settings.use_fakes:
             ext = ext or SeedReplayExtractor()
@@ -44,8 +47,12 @@ def create_app(
             client = LLMClient(settings)
             ext = LLMExtractor(client, registry)
             jdg = jdg or CachingJudge(LLMJudge(client))
-            emb = emb or client.embed
             query_llm = query_llm or client
+        if emb is None and not settings.use_fakes:
+            # Local needs no key; Gemini embeds through the same cached client as the LLM calls.
+            shared = query_llm if isinstance(query_llm, LLMClient) else None
+            provider = build_embedder(settings, shared)
+            emb, emb_query = provider.embed_document, emb_query or provider.embed_query
         the_clock = clock or SystemClock()
         hub = EventHub(the_clock)
         worker = Worker(
@@ -57,6 +64,7 @@ def create_app(
         app.state.clock = the_clock
         app.state.events = hub
         app.state.embed = emb
+        app.state.embed_query = emb_query
         app.state.llm = query_llm
         app.state.worker = worker
         try:

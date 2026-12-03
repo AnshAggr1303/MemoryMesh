@@ -25,6 +25,7 @@ from results import render_results
 from scoring import EvalResult, QuestionResult, SystemRun, load_truth, score
 
 from app.llm.client import LLMClient, LLMError
+from app.llm.embedder import GeminiEmbedder, build_embedder
 
 DEFAULT_OUT = ROOT / "eval" / "results.md"
 GENERATED_OUT = ROOT / "eval" / "results_generated.md"
@@ -38,9 +39,11 @@ class TrackingClient:
     (the query parser's regex fallback, the answer's plain fallback): such a question is not a
     real measurement."""
 
-    def __init__(self, inner: Any) -> None:
+    def __init__(self, inner: Any, embedder: Any = None) -> None:
         self.inner = inner
         self.failures = 0
+        # One embedder for MemoryMesh and the baseline; Gemini through this tracker by default.
+        self.embedder = embedder if embedder is not None else GeminiEmbedder(self)
 
     @property
     def network_calls(self) -> int:
@@ -149,7 +152,12 @@ def _build_graph(
         extractor = LLMExtractor(tracker, load_registry())
         judge = CachingJudge(LLMJudge(tracker))
     return create_app(
-        extractor=extractor, judge=judge, embed=tracker.embed, llm=tracker, clock=app_clock
+        extractor=extractor,
+        judge=judge,
+        embed=tracker.embedder.embed_document,
+        embed_query=tracker.embedder.embed_query,
+        llm=tracker,
+        clock=app_clock,
     )
 
 
@@ -210,6 +218,7 @@ def execute(args: argparse.Namespace, transport: Any = None) -> EvalResult | Non
     overrides: dict[str, Any] = {"gemini_api_key": None} if (args.offline or transport) else {}
     settings = Settings(llm_cache_path=args.cache, **overrides)
     tracker = TrackingClient(LLMClient(settings, transport=transport))
+    tracker.embedder = build_embedder(settings, tracker)  # type: ignore[arg-type]
     cfg = EvalConfig.from_settings(settings)
     generated = args.set == "generated"
     questions_file = args.gen_dir / "questions.yaml" if generated else QUESTIONS[args.set]
@@ -242,7 +251,7 @@ def execute(args: argparse.Namespace, transport: Any = None) -> EvalResult | Non
         systems = {
             "memorymesh": MemoryMeshRunner(cfg, api),
             "baseline": BaselineRunner(
-                cfg, tracker, tracker.embed, episodes=episodes if generated else None
+                cfg, tracker, tracker.embedder, episodes=episodes if generated else None
             ),
         }
         result = run_eval(

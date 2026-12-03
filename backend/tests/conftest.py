@@ -12,6 +12,9 @@ from dbguard import require_wipeable_db
 def pytest_configure(config: pytest.Config) -> None:
     # Registered so --strict-markers accepts them.
     config.addinivalue_line("markers", "case(id): links a test to a named case in tests/cases.yaml")
+    config.addinivalue_line(
+        "markers", "realmodel: loads the real local embedding model (make test-model)"
+    )
     config.addinivalue_line("markers", "integration: needs a running Neo4j (make test-int)")
     config.addinivalue_line(
         "markers", "network: calls the real Gemini API; needs GEMINI_API_KEY (make test-net)"

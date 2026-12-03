@@ -264,7 +264,7 @@ tasks:
     done_when: "Unit + integration suites pass with EMBED_PROVIDER=local and no network; golden replay unchanged; PR states the chosen ENTITY_MATCH and the evidence"
     depends_on: ["3.1"]
     fallback: "If the HF model is gated/awkward to download in Docker, use another open 768-d model (nomic-embed-text-v1.5 or bge-base-en-v1.5) behind the same interface; say which in the PR."
-    cases: [EMB-PROVIDER-SWITCH, EMB-LOCAL-768-NORMALISED, EMB-QUERY-DOC-PROMPTS, EMB-OFFLINE-NO-NETWORK, EMB-ENTITY-THRESHOLD-CHECKED, EMB-BASELINE-SAME-EMBEDDER]
+    cases: [EMB-PROVIDER-SWITCH, EMB-LOCAL-768-NORMALISED, EMB-QUERY-DOC-PROMPTS, EMB-OFFLINE-NO-NETWORK, EMB-ENTITY-THRESHOLD-CHECKED, EMB-BASELINE-SAME-EMBEDDER, ENT-VERSION-TOKENS-NO-MERGE]
 
   - id: "8.2"
     title: "feat(ui): home graph with labelled relations, hover tooltip and live SSE updates"
