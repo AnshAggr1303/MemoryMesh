@@ -132,7 +132,13 @@ async def search_memory(body: SearchQuery, request: Request) -> SearchResult:
     state = request.app.state
     now = state.clock.now()
     result = await search(
-        state.driver, state.registry, body, now, embed=state.embed, client=state.llm
+        state.driver,
+        state.registry,
+        body,
+        now,
+        embed=state.embed,
+        embed_query=state.embed_query,
+        client=state.llm,
     )
     if body.answer:
         reasons = await _review_reasons(state.driver, [s.fact.id for s in result.facts])

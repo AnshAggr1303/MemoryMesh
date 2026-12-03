@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +13,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # in ~1 s. Task 3.2 should confirm extraction quality on the seed; LLM_MODEL overrides it.
 DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_EMBED_MODEL = "gemini-embedding-001"
+# EmbeddingGemma (google/embeddinggemma-300m) is gated on Hugging Face: it needs a login, so a clean
+# clone could not start. bge-base is open, 768-d; set EMBED_LOCAL_MODEL to switch once licensed.
+DEFAULT_LOCAL_EMBED_MODEL = "BAAI/bge-base-en-v1.5"
 
 
 class Settings(BaseSettings):
@@ -22,7 +25,10 @@ class Settings(BaseSettings):
 
     gemini_api_key: str | None = None  # GEMINI_API_KEY; empty means not set
     llm_model: str = DEFAULT_LLM_MODEL  # LLM_MODEL
-    embed_model: str = DEFAULT_EMBED_MODEL  # EMBED_MODEL
+    embed_model: str = DEFAULT_EMBED_MODEL  # EMBED_MODEL (Gemini provider only)
+    # EMBED_PROVIDER: an unknown value fails when settings load, i.e. at startup.
+    embed_provider: Literal["local", "gemini"] = "local"
+    embed_local_model: str = DEFAULT_LOCAL_EMBED_MODEL  # EMBED_LOCAL_MODEL
     llm_cache_path: Path = REPO_ROOT / "seed" / "llm_cache.jsonl"
 
     @field_validator("gemini_api_key", mode="before")

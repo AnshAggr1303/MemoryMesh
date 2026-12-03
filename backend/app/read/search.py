@@ -40,6 +40,7 @@ async def search(
     q: SearchQuery,
     now: datetime,
     embed: Embed | None = None,
+    embed_query: Embed | None = None,
     client: JsonClient | None = None,
     cfg: Thresholds = THRESHOLDS,
 ) -> SearchResult:
@@ -53,9 +54,10 @@ async def search(
     parsed = ParsedQuery(**{**parsed.model_dump(), "as_of": as_of, "context": context})
 
     lists: dict[str, list[str]] = {}
-    if embed is not None:
+    question_embed = embed_query or embed  # questions use the query prompt, names the document one
+    if question_embed is not None:
         try:
-            qvec = await embed(q.query)
+            qvec = await question_embed(q.query)
             lists["vector"] = await _ids(driver, queries.VECTOR_FACTS, k=cfg.RETRIEVE_K, qvec=qvec)
         except Exception as exc:  # no vector hits is a weaker search, not a failed one
             log.warning("vector retrieval skipped: %s", exc)

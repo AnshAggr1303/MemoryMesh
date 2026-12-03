@@ -213,7 +213,7 @@ def _baseline_run(cache: Path, transport: CountingTransport) -> Any:
     client = LLMClient(settings, transport=transport)  # a NEW client each time, same cache file
     tracker = TrackingClient(client)
     cfg = eval_config()
-    runner = BaselineRunner(cfg, tracker, tracker.embed)
+    runner = BaselineRunner(cfg, tracker, tracker.embedder)
     return run_eval(cfg, seed_questions(), {"baseline": runner}, tracker, ingest="seed")
 
 

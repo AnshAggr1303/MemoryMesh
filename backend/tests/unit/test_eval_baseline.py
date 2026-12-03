@@ -94,7 +94,9 @@ def test_both_runners_hold_the_very_same_config_object() -> None:
 def test_baseline_uses_the_client_and_embedder_objects_it_was_given() -> None:
     client, embed = FakeJsonClient(reply()), HashEmbedder()
     runner = BaselineRunner(eval_config(), client, embed, episodes=episodes(2))
-    assert runner.client is client and runner.embed is embed, "same client/embedder as MemoryMesh"
+    assert runner.client is client and runner.embedder is embed, (
+        "same client/embedder as MemoryMesh"
+    )
 
 
 @pytest.mark.case("EVAL-FAIR-BASELINE-SHARED-CONFIG")

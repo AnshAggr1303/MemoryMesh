@@ -16,10 +16,14 @@ type:
 	cd backend && mypy app
 
 test-unit:
-	cd backend && $(PY) -m pytest -q --strict-markers -m "not integration and not network"
+	cd backend && $(PY) -m pytest -q --strict-markers -m "not integration and not network and not realmodel"
 
 test-int:
 	cd backend && $(PY) -m pytest -q --strict-markers -m integration
+
+test-model:
+	# Loads the real local embedding model once (offline once cached).
+	cd backend && HF_HUB_OFFLINE=1 $(PY) -m pytest -q --strict-markers -m realmodel
 
 test-net:
 	# Real Gemini calls (they cost a little): needs GEMINI_API_KEY in the environment or .env.

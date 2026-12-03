@@ -14,6 +14,7 @@ dependencies = [
   "pydantic-settings>=2.3",
   "pyyaml>=6",
   "google-genai>=1.0",
+  "sentence-transformers>=5.0",  # local EmbeddingGemma (encode_query / encode_document)
 ]
 
 [project.optional-dependencies]
@@ -52,3 +53,7 @@ known-first-party = ["app", "factories", "fakes", "seed_files"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
+
+[[tool.mypy.overrides]]
+module = ["sentence_transformers", "sentence_transformers.*"]
+ignore_missing_imports = true  # heavy optional-at-test-time dependency, imported lazily

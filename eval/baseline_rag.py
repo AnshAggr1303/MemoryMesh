@@ -28,19 +28,20 @@ def _asked_as_of(question: dict[str, Any], now: datetime) -> datetime:
 
 
 class BaselineRunner:
-    def __init__(self, config: Any, client: Any, embed: Any, episodes: list[Any] | None = None):
-        self.config, self.client, self.embed = config, client, embed
+    def __init__(self, config: Any, client: Any, embedder: Any, episodes: list[Any] | None = None):
+        # The very object MemoryMesh embeds with, so the comparison stays fair.
+        self.config, self.client, self.embedder = config, client, embedder
         self.episodes = episodes if episodes is not None else load_timeline()
         self._vectors: dict[str, list[float]] = {}
 
     async def _episode_vector(self, episode: Any) -> list[float]:
         if episode.id not in self._vectors:  # once per episode, then reused
-            self._vectors[episode.id] = await self.embed(episode.text)
+            self._vectors[episode.id] = await self.embedder.embed_document(episode.text)
         return self._vectors[episode.id]
 
     async def ask(self, question: dict[str, Any]) -> Outcome:
         cfg = self.config  # read on every ask: the config is shared and may change
-        qvec = await self.embed(question["question"])
+        qvec = await self.embedder.embed_query(question["question"])
         scored = []
         for ep in self.episodes:
             scored.append((_cosine(qvec, await self._episode_vector(ep)), ep))

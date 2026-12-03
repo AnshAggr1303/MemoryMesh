@@ -232,7 +232,7 @@ def cos(a: list[float], b: list[float]) -> float:
 
 
 class NameModel(FakeModel):
-    """Deterministic: names with the same alphanumeric stem share a vector, others are orthogonal."""
+    """Deterministic: names with the same alphanumeric stem share a vector, others differ."""
 
     ALIAS = {"postgres": "postgresql", "payments": "payments", "payments-service": "payments"}
 
@@ -260,30 +260,30 @@ async def test_fake_embedder_different_services_stay_below_entity_match(a: str, 
     assert score < THRESHOLDS.ENTITY_MATCH, f"{a!r}/{b!r} must NOT merge at ENTITY_MATCH"
 
 
-def _real_local_embedder() -> LocalEmbedder:
+async def _real_local_embedder() -> LocalEmbedder:
     pytest.importorskip("sentence_transformers")
     emb = LocalEmbedder()
     try:
-        import asyncio
-
-        asyncio.run(emb.embed_document("probe"))
+        await emb.embed_document("probe")
     except Exception as exc:  # weights not cached and no network: skip, never fail
         pytest.skip(f"local embedding weights unavailable: {exc}")
-    return LocalEmbedder()
+    return emb
 
 
 @pytest.mark.case("EMB-ENTITY-THRESHOLD-CHECKED")
 @pytest.mark.parametrize(("a", "b"), VARIANTS)
+@pytest.mark.realmodel
 async def test_real_model_variants_reach_entity_match(a: str, b: str) -> None:
-    emb = _real_local_embedder()
+    emb = await _real_local_embedder()
     score = cos(await emb.embed_document(a), await emb.embed_document(b))
     assert score >= THRESHOLDS.ENTITY_MATCH, f"real model: {a!r}/{b!r} cosine {score:.3f}"
 
 
 @pytest.mark.case("EMB-ENTITY-THRESHOLD-CHECKED")
 @pytest.mark.parametrize(("a", "b"), DIFFERENT)
+@pytest.mark.realmodel
 async def test_real_model_different_services_stay_below_entity_match(a: str, b: str) -> None:
-    emb = _real_local_embedder()
+    emb = await _real_local_embedder()
     score = cos(await emb.embed_document(a), await emb.embed_document(b))
     assert score < THRESHOLDS.ENTITY_MATCH, f"real model: {a!r}/{b!r} cosine {score:.3f}"
 
@@ -323,7 +323,7 @@ async def test_baseline_embeds_episodes_as_documents_and_questions_as_queries() 
 def test_baseline_holds_the_very_same_embedder_object() -> None:
     emb = RecordingEmbedder()
     runner = BaselineRunner(eval_config(), FakeJsonClient(reply()), emb, episodes=episodes(1))
-    assert runner.embed is emb or getattr(runner, "embedder", None) is emb, (
+    assert runner.embedder is emb, (
         "the baseline must hold the same embedder object as MemoryMesh, not a copy"
     )
 
@@ -339,3 +339,20 @@ def test_eval_tracker_exposes_the_embedder_both_systems_share() -> None:
 
     tracker = harness.TrackingClient(Inner(), embedder=emb)
     assert tracker.embedder is emb, "harness must hand MemoryMesh and the baseline one embedder"
+
+
+@pytest.mark.case("EMB-QUERY-DOC-PROMPTS")
+async def test_bge_query_prefix_is_added_to_questions_only() -> None:
+    from app.llm.embedder import BGE_QUERY_PREFIX, _SentenceModel
+
+    seen: list[str] = []
+
+    class Raw:
+        def encode(self, text: str, **kw: Any) -> list[float]:
+            seen.append(text)
+            return [1.0] * DIM
+
+    model = _SentenceModel(Raw(), BGE_QUERY_PREFIX)
+    model.encode_query("which python?")
+    model.encode_document("payments uses Python")
+    assert seen == [BGE_QUERY_PREFIX + "which python?", "payments uses Python"]
