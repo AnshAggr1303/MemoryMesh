@@ -173,7 +173,8 @@ ENTITY_ALIASES = (
 # --- episodes -------------------------------------------------------------------------------
 
 # `created` is true only when this call's id won, so a duplicate content_hash returns the old one.
-# The hash includes the workspace, so one workspace never meets another's episode here.
+# The hash includes the workspace (see ingest), so this MERGE never meets another workspace's
+# episode even though it matches on the hash alone.
 MERGE_EPISODE = """
 MERGE (ep:Episode {content_hash: $content_hash})
 ON CREATE SET ep += $props, ep.workspace_id = $workspace_id
@@ -332,7 +333,7 @@ MATCH (f:Fact) WHERE {_ws("f")} AND f.id IN $ids
   AND (
     ($read_scope = 'workspace' AND coalesce(f.scope, 'workspace') = 'workspace')
     OR ($read_scope = 'user' AND {_visible("f")})
-    OR ($read_scope = 'session'
+    OR ($read_scope = 'session' AND {_visible("f")}
         AND any(sid IN [(f)-[:FROM_SOURCE]->(s:Episode) | s.session_id] WHERE sid = $session_id))
   )
 MATCH (f)-[:ABOUT]->(e:Entity)
