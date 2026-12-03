@@ -1,0 +1,496 @@
+{
+  "schema_version": 1,
+  "systems": [
+    {
+      "id": "memorymesh",
+      "label": "MemoryMesh"
+    },
+    {
+      "id": "baseline",
+      "label": "RAG with dates"
+    }
+  ],
+  "categories": [
+    "current",
+    "as-of",
+    "context",
+    "conflict",
+    "backfill",
+    "dependency"
+  ],
+  "method": {
+    "freeze_commit": "9c17a06c894d064c844a67486915e39657aa8dc5",
+    "frozen": false,
+    "services": 20,
+    "days": 180,
+    "questions": 40,
+    "llm_model": "gemini-3.5-flash-lite",
+    "embed_model": "gemini-embedding-001",
+    "reproduce": "python eval/multiseed.py --dev 1337,7 --services 20 --days 180 --questions 40"
+  },
+  "notes": [
+    "Planted labels are written from the rule table at plant time; matching them is a check of the engine against the spec, and plants are steered away from ambiguous cases.",
+    "Scoring is strict: a less specific answer (3.12 for 3.12.4) is wrong for both systems.",
+    "A handful of seeds per group is a small sample: read the ranges, not just the means.",
+    "This report has the dev seeds 1337 and 7 only. Seed 42 and the held-out seeds (2027, 99, 555) are not in it: the Gemini free-tier daily embedding quota (1,000 requests) ran out while seed 42 was being ingested. Seeds 1337 and 7 finished (425 and 592 requests) and replay from their caches at no cost; no held-out seed has been run.",
+    "The dependency category is distorted by how its questions are phrased: \"Is X still verified on S prod?\" is a yes/no question, but the scorer compares the library name, so answers such as \"yes\" and \"No\" fail for both systems (most of the baseline's 0/6 is this artefact, and so are two of MemoryMesh's three misses per seed). The phrasing will be fixed before the held-out run, which means the dev seeds are re-run on the fixed generator.",
+    "One MemoryMesh miss per seed is real: on the question whose right answer is null (nothing verified yet) it answers a value from another service (15, 16) instead of null, because retrieval is not restricted to the service asked about when the parser names none and the answer model picks a nearby fact. The same happened on one pre-history as-of question in seed 7.",
+    "With two seeds per group the sample sd is just the spread of two numbers."
+  ],
+  "groups": {
+    "dev": {
+      "seeds": [
+        1337,
+        7
+      ],
+      "qa": {
+        "memorymesh": {
+          "current": {
+            "mean": 1.0,
+            "spread": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 2,
+            "per_seed": [
+              [
+                8,
+                8
+              ],
+              [
+                8,
+                8
+              ]
+            ]
+          },
+          "as-of": {
+            "mean": 0.95,
+            "spread": 0.07071067811865474,
+            "min": 0.9,
+            "max": 1.0,
+            "n": 2,
+            "per_seed": [
+              [
+                10,
+                10
+              ],
+              [
+                9,
+                10
+              ]
+            ]
+          },
+          "context": {
+            "mean": 1.0,
+            "spread": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 2,
+            "per_seed": [
+              [
+                4,
+                4
+              ],
+              [
+                4,
+                4
+              ]
+            ]
+          },
+          "conflict": {
+            "mean": 1.0,
+            "spread": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 2,
+            "per_seed": [
+              [
+                8,
+                8
+              ],
+              [
+                8,
+                8
+              ]
+            ]
+          },
+          "backfill": {
+            "mean": 1.0,
+            "spread": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 2,
+            "per_seed": [
+              [
+                4,
+                4
+              ],
+              [
+                4,
+                4
+              ]
+            ]
+          },
+          "dependency": {
+            "mean": 0.5,
+            "spread": 0.0,
+            "min": 0.5,
+            "max": 0.5,
+            "n": 2,
+            "per_seed": [
+              [
+                3,
+                6
+              ],
+              [
+                3,
+                6
+              ]
+            ]
+          },
+          "overall": {
+            "mean": 0.9125000000000001,
+            "spread": 0.017677669529663705,
+            "min": 0.9,
+            "max": 0.925,
+            "n": 2,
+            "per_seed": [
+              [
+                37,
+                40
+              ],
+              [
+                36,
+                40
+              ]
+            ]
+          }
+        },
+        "baseline": {
+          "current": {
+            "mean": 0.875,
+            "spread": 0.0,
+            "min": 0.875,
+            "max": 0.875,
+            "n": 2,
+            "per_seed": [
+              [
+                7,
+                8
+              ],
+              [
+                7,
+                8
+              ]
+            ]
+          },
+          "as-of": {
+            "mean": 0.9,
+            "spread": 0.14142135623730948,
+            "min": 0.8,
+            "max": 1.0,
+            "n": 2,
+            "per_seed": [
+              [
+                10,
+                10
+              ],
+              [
+                8,
+                10
+              ]
+            ]
+          },
+          "context": {
+            "mean": 1.0,
+            "spread": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 2,
+            "per_seed": [
+              [
+                4,
+                4
+              ],
+              [
+                4,
+                4
+              ]
+            ]
+          },
+          "conflict": {
+            "mean": 0.875,
+            "spread": 0.1767766952966369,
+            "min": 0.75,
+            "max": 1.0,
+            "n": 2,
+            "per_seed": [
+              [
+                8,
+                8
+              ],
+              [
+                6,
+                8
+              ]
+            ]
+          },
+          "backfill": {
+            "mean": 1.0,
+            "spread": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "n": 2,
+            "per_seed": [
+              [
+                4,
+                4
+              ],
+              [
+                4,
+                4
+              ]
+            ]
+          },
+          "dependency": {
+            "mean": 0.0,
+            "spread": 0.0,
+            "min": 0.0,
+            "max": 0.0,
+            "n": 2,
+            "per_seed": [
+              [
+                0,
+                6
+              ],
+              [
+                0,
+                6
+              ]
+            ]
+          },
+          "overall": {
+            "mean": 0.7749999999999999,
+            "spread": 0.07071067811865474,
+            "min": 0.725,
+            "max": 0.825,
+            "n": 2,
+            "per_seed": [
+              [
+                33,
+                40
+              ],
+              [
+                29,
+                40
+              ]
+            ]
+          }
+        }
+      },
+      "errored": {
+        "memorymesh": 0,
+        "baseline": 0
+      },
+      "caveat": {
+        "memorymesh": [
+          [
+            1,
+            1
+          ],
+          [
+            1,
+            1
+          ]
+        ],
+        "baseline": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            1
+          ]
+        ]
+      },
+      "stale": {
+        "memorymesh": [
+          [
+            0,
+            40
+          ],
+          [
+            0,
+            40
+          ]
+        ],
+        "baseline": [
+          [
+            1,
+            40
+          ],
+          [
+            2,
+            40
+          ]
+        ]
+      },
+      "decision_match": {
+        "base": {
+          "mean": 1.0,
+          "spread": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 2,
+          "per_seed": [
+            [
+              111,
+              111
+            ],
+            [
+              145,
+              145
+            ]
+          ]
+        },
+        "corroboration": {
+          "mean": 1.0,
+          "spread": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 2,
+          "per_seed": [
+            [
+              21,
+              21
+            ],
+            [
+              32,
+              32
+            ]
+          ]
+        },
+        "dependency": {
+          "mean": 1.0,
+          "spread": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 2,
+          "per_seed": [
+            [
+              11,
+              11
+            ],
+            [
+              14,
+              14
+            ]
+          ]
+        },
+        "late_correction": {
+          "mean": 1.0,
+          "spread": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 2,
+          "per_seed": [
+            [
+              7,
+              7
+            ],
+            [
+              10,
+              10
+            ]
+          ]
+        },
+        "refinement": {
+          "mean": 1.0,
+          "spread": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 2,
+          "per_seed": [
+            [
+              7,
+              7
+            ],
+            [
+              10,
+              10
+            ]
+          ]
+        },
+        "same_day_contradiction": {
+          "mean": 1.0,
+          "spread": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 2,
+          "per_seed": [
+            [
+              8,
+              8
+            ],
+            [
+              8,
+              8
+            ]
+          ]
+        },
+        "staging": {
+          "mean": 1.0,
+          "spread": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 2,
+          "per_seed": [
+            [
+              14,
+              14
+            ],
+            [
+              14,
+              14
+            ]
+          ]
+        },
+        "stale_low_trust": {
+          "mean": 1.0,
+          "spread": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 2,
+          "per_seed": [
+            [
+              11,
+              11
+            ],
+            [
+              16,
+              16
+            ]
+          ]
+        },
+        "overall": {
+          "mean": 1.0,
+          "spread": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "n": 2,
+          "per_seed": [
+            [
+              190,
+              190
+            ],
+            [
+              249,
+              249
+            ]
+          ]
+        }
+      }
+    },
+    "heldout": null
+  }
+}

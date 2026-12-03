@@ -88,7 +88,8 @@ def test_no_generated_data_is_written_to_the_repo_and_only_the_report_and_caches
     out_dirs = {p.parent.name for p in runs["tmp"].rglob("*") if p.is_file()}
     assert out_dirs <= {"first", "second", "cache"}
     assert not list(runs["tmp"].rglob("*.yaml")), "world files must live in a temp dir, deleted"
-    assert [p.name for p in (runs["tmp"] / "first").iterdir()] == ["report.md"]
+    # report.json sits beside report.md since 8.7: the Evaluation page reads it.
+    assert sorted(p.name for p in (runs["tmp"] / "first").iterdir()) == ["report.json", "report.md"]
 
 
 @pytest.mark.integration

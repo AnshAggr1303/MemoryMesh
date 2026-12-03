@@ -9,6 +9,7 @@ world is generated into a temporary directory and deleted: only the report is wr
 """
 
 import argparse
+import json
 import statistics
 import subprocess
 import sys
@@ -236,6 +237,69 @@ def render_multiseed(dev: list[SeedResult], heldout: list[SeedResult], meta: dic
     return "\n".join(lines) + "\n"
 
 
+JSON_LABELS = {"memorymesh": "MemoryMesh", "baseline": "RAG with dates"}
+
+
+def json_path(md_path: Path) -> Path:
+    return md_path.with_suffix(".json")
+
+
+def _stat_json(stat: Stat | None, per_seed: list[tuple[int, int]]) -> dict[str, Any] | None:
+    if stat is None:  # nobody answered: null, never 0%
+        return None
+    return {
+        "mean": stat.mean, "spread": stat.sd, "min": stat.min, "max": stat.max,
+        "n": stat.n, "per_seed": [list(p) for p in per_seed if p[1] > 0],
+    }  # fmt: skip
+
+
+def _group_json(results: list[SeedResult]) -> dict[str, Any]:
+    agg = aggregate(results)
+
+    def qa_pair(r: SeedResult, s: str, cat: str) -> tuple[int, int] | None:
+        if cat == "overall":
+            ts = r.qa[s].values()
+            return sum(t.passed for t in ts), sum(t.answered for t in ts)
+        t = r.qa[s].get(cat)
+        return (t.passed, t.answered) if t else None
+
+    qa: dict[str, Any] = {}
+    for s in SYSTEMS:
+        qa[s] = {}
+        for cat in [*CATEGORIES, "overall"]:
+            pairs = [p for r in results if (p := qa_pair(r, s, cat))]
+            qa[s][cat] = _stat_json(agg.qa[s].get(cat), pairs)
+    kinds = [k for k in sorted(agg.planted) if k != "overall"] + ["overall"]
+    return {
+        "seeds": [r.seed for r in results],
+        "qa": qa,
+        "errored": {s: sum(t.errored for r in results for t in r.qa[s].values()) for s in SYSTEMS},
+        "caveat": {s: [list(r.caveat[s]) for r in results] for s in SYSTEMS},
+        "stale": {s: [list(r.stale[s]) for r in results] for s in SYSTEMS},
+        "decision_match": {
+            k: _stat_json(agg.planted.get(k), [r.planted[k] for r in results if k in r.planted])
+            for k in kinds
+        },
+    }
+
+
+def render_report_json(
+    dev: list[SeedResult], heldout: list[SeedResult], meta: dict[str, Any]
+) -> str:
+    """The file the Evaluation page reads (task 8.7); every number on the page comes from here."""
+    keys = ("freeze_commit", "frozen", "services", "days", "questions", "llm_model",
+            "embed_model", "reproduce")  # fmt: skip
+    report = {
+        "schema_version": 1,
+        "systems": [{"id": s, "label": JSON_LABELS[s]} for s in SYSTEMS],
+        "categories": CATEGORIES,
+        "method": {k: meta.get(k, True if k == "frozen" else None) for k in keys},
+        "notes": meta["notes"],
+        "groups": {"dev": _group_json(dev), "heldout": _group_json(heldout) if heldout else None},
+    }
+    return json.dumps(report, indent=2) + "\n"
+
+
 def to_seed_result(seed: int, group: str, result: EvalResult) -> SeedResult:
     rows = result.results
     caveat, stale = {}, {}
@@ -348,7 +412,8 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render_multiseed(results["dev"], results["heldout"], meta))
-    print(f"wrote {args.out}")
+    json_path(args.out).write_text(render_report_json(results["dev"], results["heldout"], meta))
+    print(f"wrote {args.out} and {json_path(args.out).name}")
     return 0
 
 
