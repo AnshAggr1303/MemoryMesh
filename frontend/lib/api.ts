@@ -21,6 +21,25 @@ export interface AddResult {
   created: boolean;
 }
 
+export interface EpisodeClaim {
+  subject: string;
+  predicate: string;
+  object: string;
+  context: string;
+}
+
+export interface EpisodeRow {
+  id: string;
+  text: string;
+  source_name: string;
+  source_type: string;
+  trust: number;
+  occurred_at: string;
+  status: "pending" | "processing" | "done" | "failed";
+  error?: string | null;
+  decisions: { id: string; type: string; reason: string; claim: EpisodeClaim }[];
+}
+
 export interface SearchQuery {
   query: string;
   context?: string;
@@ -82,6 +101,8 @@ export const api = {
     return request<unknown[]>(`/memory/history?${q}`);
   },
   explain: (factId: string) => request<ExplainResult>(`/memory/explain?fact_id=${encodeURIComponent(factId)}`),
+  episodes: () => request<EpisodeRow[]>("/memory/episodes"),
+  replaySeed: () => request<{ added: number }>("/memory/replay-seed", { method: "POST" }),
   graph: () => request<GraphSnapshot>("/memory/graph"),
   eventsUrl: () => `${BASE}/memory/events`,
 };
