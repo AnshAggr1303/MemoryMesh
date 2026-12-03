@@ -68,7 +68,7 @@ def test_a_category_nobody_answered_is_null_not_zero() -> None:
 
 
 @pytest.mark.case("EVAL-REPORT-JSON-SCHEMA")
-def test_main_writes_the_json_next_to_the_markdown(tmp_path: Path) -> None:
+def test_json_path_sits_next_to_the_markdown(tmp_path: Path) -> None:
     from multiseed import json_path  # type: ignore[import-not-found]
 
     assert json_path(tmp_path / "results_multiseed.md") == tmp_path / "results_multiseed.json"

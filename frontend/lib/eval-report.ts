@@ -48,5 +48,3 @@ export const pct = (x: number, digits = 1) => `${(100 * x).toFixed(digits)}%`;
 // One run says nothing about spread, so n=1 shows no ± at all.
 export const spreadText = (s: Stat) => (s.n > 1 ? `± ${(100 * s.spread).toFixed(1)}` : "n=1");
 export const seedList = (g: Group) => g.seeds.join(", ");
-export const sumPairs = (s: Stat | null) =>
-  (s?.per_seed ?? []).reduce<[number, number]>((a, [p, t]) => [a[0] + p, a[1] + t], [0, 0]);

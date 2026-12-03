@@ -121,6 +121,15 @@ export default function Page() {
           <code className="mt-1 break-all font-mono text-[11px] text-muted">{method.reproduce}</code>
         </div>
       </div>
+
+      <details className="text-xs text-muted">
+        <summary className="cursor-pointer">Caveats</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          {report.notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      </details>
     </main>
   );
 }
