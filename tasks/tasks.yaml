@@ -347,6 +347,26 @@ tasks:
     depends_on: ["7.4"]
     cases: [AUTH-MISSING-KEY-401, AUTH-WRONG-KEY-401, AUTH-KEY-PICKS-WORKSPACE, AUTH-HEALTH-OPEN, AUTH-KEY-NOT-LOGGED, AUTH-SSE-WORKSPACE-FILTER, AUTH-DELETE-USER-KEY-SCOPED, AUTH-SCOPE-USER-READS, AUTH-LOOKUP-NO-RECALL-LOSS, AUTH-DELETE-USER-RECOMPUTES-CONFIDENCE]
 
+  - id: "7.7"
+    title: "fix(extract): unqualified service claims default to prod context"
+    area: extract
+    risk: high
+    spec: ["3.2"]
+    goal: "Config DEFAULT_CONTEXT=prod (backend/app/config.py, no magic string). A claim about a service whose environment is not named is stored in DEFAULT_CONTEXT, not 'global'. 'We moved payments-api to Python 3.13' (ops_chat) must supersede prod 3.12.4 instead of coexisting with it. The extraction prompt and the claim default both use the config value; explicit environments (staging, ...) are unchanged."
+    done_when: "Unit + integration tests pass; the three CTX cases pass; golden seed replay is unchanged (byte-identical to the golden file)"
+    depends_on: ["7.4"]
+    cases: [CTX-UNQUALIFIED-DEFAULTS-PROD, CTX-UNQUALIFIED-SUPERSEDES-PROD, CTX-GOLDEN-UNCHANGED]
+
+  - id: "8.9"
+    title: "fix(ui): polish from manual review"
+    area: ui
+    risk: normal
+    spec: ["docs/ui/README.md"]
+    goal: "Fixes from the manual click-through. FRONTEND TESTS: add Vitest (devDependency), a `pnpm test` script and a CI step; test pure logic in frontend/lib/*.ts; tests carry a `// @case ID` comment and scripts/check_cases.py also reads those from frontend/**/*.test.ts. EPISODES: the page scrolls (only the graph page is overflow-hidden); the date column never wraps. SEARCH: source chips pair each source with its own date (3.12.4 <- deploy_log Mar 12; staging 3.13 <- health_check Mar 5); the flag text never shows raw [F1] markers; the Compare card shows the leading (prod) value. GRAPH: fit view on load and centre; history laid out compactly around the current fact, no long vertical chain; the chain is 3.12.4 <- refined from 3.12 <- replaced 3.10' <- 3.11 <- 3.10 and the split copy is labelled 'Python 3.10 (after 3.11)'; resolved disputes say 'won over'; foo sits near the 3.10 it was verified on so 'verified on' stays short; the legend is not hidden behind the Next.js dev badge (devIndicators off or legend moved). TIMELINE: the as-of slider max is today, never the future; the value lookup uses only facts valid at as_of with status current or historical (never refined or rejected), and at today it reads 3.12.4; 'When learned' shows what memory believed was CURRENT over recorded time (3.10, then 3.12 on Mar 2, then 3.12.4 on Mar 12, then now) plus a marker at Apr 2 'corrected history: 3.11 in Feb', and backfilled facts never appear as the current belief; the foo lane is grey 'verified' Jan 20 to Mar 2 and yellow 'needs review' from Mar 2; the axis zooms to the activity range (first event to last event plus margin), open bars run to the right edge with a '-> today' end, narrow bars show their label on hover only; rejected diamonds sit above the bar, never over labels; the PG dispute band Mar 20-22 is shown; the slider label stays inside the card; lane labels always include the context."
+    done_when: "make dev-reset, then screenshots in the PR: home, search, episodes, Timeline when-true and Timeline when-learned. pnpm lint, pnpm build and pnpm test pass; the five UI cases pass"
+    depends_on: ["8.7"]
+    cases: [UI-SEARCH-CHIP-DATE-PAIRING, UI-SEARCH-MARKERS-STRIPPED, UI-TIMELINE-ASOF-MAX-TODAY, UI-TIMELINE-ASOF-VALUE-VALID-ONLY, UI-TIMELINE-LEARNED-BELIEF]
+
   - id: "8.8"
     title: "feat(mcp): MemoryMesh MCP server (remember, recall, history, why)"
     area: read
@@ -364,7 +384,7 @@ tasks:
     spec: ["3.3", "3.4"]
     goal: "Freeze on main after 7.1-7.4. Report header records frozen SHA, LLM model and embedder. Re-run dev seeds 1337, 7, 42, then held-out 2027, 99, 555 once each from the frozen SHA. Errored questions retried once, never counted wrong."
     done_when: "eval/results_multiseed.md and .json committed with dev and held-out sections, per-category, mean ± spread, errored counts"
-    depends_on: ["7.2", "7.3", "7.4"]
+    depends_on: ["7.2", "7.3", "7.4", "7.7"]
     cases: [EVAL-FROZEN-SHA-IN-REPORT, EVAL-HELDOUT-SEPARATE]
 
   - id: "9.1"
