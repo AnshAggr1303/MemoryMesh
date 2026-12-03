@@ -1,4 +1,6 @@
 // Typed client for the FastAPI backend (spec 1.5). Base URL and key come from env.
+import type { GraphSnapshot } from "./graph-store";
+
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const KEY = process.env.NEXT_PUBLIC_API_KEY ?? "";
 
@@ -64,5 +66,6 @@ export const api = {
     return request<unknown[]>(`/memory/history?${q}`);
   },
   explain: (factId: string) => request<unknown>(`/memory/explain?fact_id=${encodeURIComponent(factId)}`),
+  graph: () => request<GraphSnapshot>("/memory/graph"),
   eventsUrl: () => `${BASE}/memory/events`,
 };

@@ -30,6 +30,19 @@ def _iso(value: Any) -> str | None:
     return None if value is None else str(value.isoformat())
 
 
+def fact_view(f: dict[str, Any], entity_name: str) -> dict[str, Any]:
+    """The fact as the UI sees it, shared by fact.upserted events and GET /memory/graph."""
+    return {
+        **{k: f[k] for k in ("id", "entity_id", "predicate", "value", "context")},
+        "entity_name": entity_name,
+        "status": f["status"],
+        "confidence": f["confidence"],
+        "valid_from": _iso(f["valid_from"]),
+        "valid_to": _iso(f.get("valid_to")),
+        "needs_review": bool(f.get("needs_review", False)),
+    }
+
+
 def _edge(edge: Edge) -> dict[str, str]:
     return {"from": edge[0], "to": edge[2], "type": edge[1]}
 
@@ -73,15 +86,7 @@ class Recorder:
         views: dict[str, dict[str, Any]] = {}
         for row in await result.data():
             f = to_native(row["f"])
-            views[f["id"]] = {
-                **{k: f[k] for k in ("id", "entity_id", "predicate", "value", "context")},
-                "entity_name": row["entity_name"],
-                "status": f["status"],
-                "confidence": f["confidence"],
-                "valid_from": _iso(f["valid_from"]),
-                "valid_to": _iso(f.get("valid_to")),
-                "needs_review": bool(f.get("needs_review", False)),
-            }
+            views[f["id"]] = fact_view(f, row["entity_name"])
         return views
 
     async def finish(

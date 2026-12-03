@@ -10,13 +10,14 @@ from pydantic import BaseModel, Field
 from app.config import THRESHOLDS
 from app.events import SSE_KEEPALIVE, sse_frame
 from app.graph import episodes, queries
+from app.graph.convert import to_native
 from app.models import EpisodeIn, ExplainResult, Plan, SearchQuery, SearchResult
 from app.read.answer import answer as make_answer
 from app.read.history import explain as explain_fact
 from app.read.history import history as fact_history
 from app.read.search import search
 from app.write.disputes import resolve_human
-from app.write.emit import Recorder, chain_edges
+from app.write.emit import Recorder, chain_edges, fact_view
 from app.write.ingest import ingest
 from app.write.resolve import normalise_name
 
@@ -124,6 +125,18 @@ async def events(request: Request, last_event_id: int | None = None) -> Streamin
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/graph")
+async def graph(request: Request) -> dict[str, Any]:
+    """The whole graph as the UI draws it, so a reload shows it before any event arrives."""
+    driver = request.app.state.driver
+    fact_rows, _, _ = await driver.execute_query(queries.GRAPH_FACTS)
+    edge_rows, _, _ = await driver.execute_query(queries.GRAPH_EDGES)
+    return {
+        "facts": [fact_view(to_native(r["f"]), r["entity_name"]) for r in fact_rows],
+        "edges": [{"from": r["from"], "to": r["to"], "type": r["type"]} for r in edge_rows],
+    }
 
 
 @router.post("/search")
