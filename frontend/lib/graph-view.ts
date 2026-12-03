@@ -28,7 +28,7 @@ const VERB: Record<string, string> = {
 };
 
 // Registry values are bare ('3.12.4'); the graph names them in full ('Python 3.12.4').
-const NOUN: Record<string, string> = { runs_python: "Python", runs_postgres: "Postgres" };
+export const NOUN: Record<string, string> = { runs_python: "Python", runs_postgres: "Postgres" };
 
 export const humanize = (s: string) => s.replace(/_/g, " ");
 
