@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, TypeVar
 
 import pytest
+from authkeys import TEST_API_KEY
 from dbguard import require_wipeable_db
 
 
@@ -19,6 +20,30 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers", "network: calls the real Gemini API; needs GEMINI_API_KEY (make test-net)"
     )
+
+
+# Every API test runs with one key mapped to the default workspace; TestClient sends it unless a
+# test removes it (`client.headers.pop("X-API-Key")`) to check what an anonymous caller gets.
+
+
+@pytest.fixture(autouse=True)
+def _api_key(monkeypatch: pytest.MonkeyPatch) -> Any:
+    from fastapi.testclient import TestClient
+
+    from app.config import get_settings
+
+    monkeypatch.setenv("MEMORYMESH_API_KEYS", f"{TEST_API_KEY}:default")
+    get_settings.cache_clear()
+    original = TestClient.__init__
+
+    def init(self: Any, *args: Any, **kwargs: Any) -> None:
+        original(self, *args, **kwargs)
+        self.headers.setdefault("X-API-Key", TEST_API_KEY)
+
+    monkeypatch.setattr(TestClient, "__init__", init)
+    yield
+    monkeypatch.undo()
+    get_settings.cache_clear()
 
 
 # ---- Neo4j fixtures (integration tests only; sync wrappers over asyncio.run) ----

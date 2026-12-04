@@ -1951,6 +1951,19 @@ AUTH-DELETE-USER-RECOMPUTES-CONFIDENCE:
   when: "user U is deleted"
   then: "the fact's confidence is recomputed from the remaining source"
 
+AUTH-CLIENT-KEY-FROM-ENV:
+  task: "7.5"
+  kind: rule
+  given: "MEMORYMESH_API_KEY or MEMORYMESH_API_KEYS in the environment"
+  when: "a script or the console picks its key"
+  then: "it uses MEMORYMESH_API_KEY, else the first key of the default workspace, else fails naming MEMORYMESH_API_KEY"
+AUTH-SPEC-ENTITY-CONSTRAINT:
+  task: "7.5"
+  kind: rule
+  given: "docs/spec.md"
+  when: "its entity constraint is read"
+  then: "it is (workspace_id, name_norm) unique, not name_norm alone"
+
 # ---------- 7.6 eval freeze ----------
 EVAL-FROZEN-SHA-IN-REPORT:
   task: "7.6"
