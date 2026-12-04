@@ -49,7 +49,7 @@ async def wipe() -> None:
 def replay(offline: bool) -> tuple[dict[str, list[tuple[str, str]]], list[str], int]:
     """One pass over the seed. Returns decisions, the failed episode ids and network calls."""
     asyncio.run(wipe())
-    settings = Settings(gemini_api_key=None) if offline else Settings()
+    settings = Settings(gemini_api_key=None, record=True) if offline else Settings(record=True)
     client = LLMClient(settings)
     episodes = load_timeline()
     clock = FixedClock(episodes[0].occurred_at)
