@@ -16,3 +16,4 @@ eval/generated/
 eval/cache/
 .autopilot/
 .gstack/
+.cache/

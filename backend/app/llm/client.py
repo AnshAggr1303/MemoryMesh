@@ -12,8 +12,8 @@ import random
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
-from app.config import THRESHOLDS, Settings, Thresholds
-from app.llm.cache import MISSING, DiskCache
+from app.config import SEED_CACHE_PATH, THRESHOLDS, Settings, Thresholds
+from app.llm.cache import MISSING, DiskCache, LayeredCache
 
 
 class LLMError(Exception):
@@ -65,6 +65,13 @@ def _cache_key(request: dict[str, Any]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+def _make_cache(settings: Settings) -> DiskCache | LayeredCache:
+    """The seed recording is read-only unless RECORD=1; any other cache path behaves as before."""
+    if settings.llm_cache_path == SEED_CACHE_PATH and not settings.record:
+        return LayeredCache(DiskCache(SEED_CACHE_PATH), DiskCache(settings.llm_runtime_cache_path))
+    return DiskCache(settings.llm_cache_path)
+
+
 class LLMClient:
     def __init__(
         self,
@@ -80,7 +87,7 @@ class LLMClient:
         self._sleep = sleep
         self._rng = rng
         self._cfg = cfg
-        self._cache = DiskCache(settings.llm_cache_path)
+        self._cache: DiskCache | LayeredCache = _make_cache(settings)
         self._inflight: dict[str, asyncio.Future[Any]] = {}
         self.network_calls = 0  # transport attempts, retries included
 
