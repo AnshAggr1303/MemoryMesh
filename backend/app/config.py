@@ -11,6 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # Verified against the live API on 2026-12-02: gemini-2.5-flash is retired for new keys, and the
 # larger 3.x flash models were overloaded (503 / timeouts); this one answered JSON-schema output
 # in ~1 s. Task 3.2 should confirm extraction quality on the seed; LLM_MODEL overrides it.
+SEED_CACHE_PATH = REPO_ROOT / "seed" / "llm_cache.jsonl"
 DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_EMBED_MODEL = "gemini-embedding-001"
 # EmbeddingGemma (google/embeddinggemma-300m) is gated on Hugging Face: it needs a login, so a clean
@@ -30,7 +31,10 @@ class Settings(BaseSettings):
     # EMBED_PROVIDER: an unknown value fails when settings load, i.e. at startup.
     embed_provider: Literal["local", "gemini"] = "local"
     embed_local_model: str = DEFAULT_LOCAL_EMBED_MODEL  # EMBED_LOCAL_MODEL
-    llm_cache_path: Path = REPO_ROOT / "seed" / "llm_cache.jsonl"
+    llm_cache_path: Path = SEED_CACHE_PATH  # the committed recording; read-only unless RECORD=1
+    # Live calls land here (gitignored), read after the seed recording.
+    llm_runtime_cache_path: Path = REPO_ROOT / ".cache" / "llm_cache.runtime.jsonl"
+    record: bool = False  # RECORD=1: only scripts/record_seed_replay.py may write the seed file
 
     @field_validator("gemini_api_key", mode="before")
     @classmethod

@@ -2039,6 +2039,26 @@ UI-TIMELINE-LEARNED-BELIEF:
   when: "the 'When learned' lane is built"
   then: "it shows what memory believed was CURRENT: 3.10, 3.12 (Mar 2), 3.12.4 (Mar 12), now; a backfilled fact is never the current belief; a marker at Apr 2 reads 'corrected history: 3.11 in Feb'"
 
+# ---------- 9.3 seed cache is read-only ----------
+LLM-CACHE-SEED-READONLY:
+  task: "9.3"
+  kind: regression
+  given: "the committed seed recording and a live LLM call"
+  when: "the call is cached"
+  then: "the seed file is byte-identical afterwards; the answer is in the gitignored runtime file"
+LLM-CACHE-RUNTIME-AFTER-SEED:
+  task: "9.3"
+  kind: rule
+  given: "an answer in the runtime file, and a clashing one in the seed"
+  when: "a client without a key asks"
+  then: "the runtime answer replays offline; on a clash the seed answer wins"
+LLM-CACHE-RECORD-WRITES-SEED:
+  task: "9.3"
+  kind: rule
+  given: "RECORD=1 (record_seed_replay.py)"
+  when: "a live call is cached"
+  then: "it is written to the seed file, not the runtime file"
+
 # ---------- 8.8 MCP ----------
 MCP-TOOLS-LISTED:
   task: "8.8"

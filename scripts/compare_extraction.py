@@ -9,7 +9,7 @@
                                                     # caches; writes eval/extraction_sampling.md
                                                     # and never touches the recording
 
-First run records the model's answers into seed/llm_cache.jsonl (commit it): later runs, CI and
+First run records the model's answers into .cache/llm_cache.runtime.jsonl (RECORD=1 writes seed/llm_cache.jsonl instead; commit that): later runs, CI and
 the demo then work offline. Editing a prompt or the schema invalidates the recording.
 """
 

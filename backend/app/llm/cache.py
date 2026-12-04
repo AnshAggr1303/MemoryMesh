@@ -51,3 +51,19 @@ class DiskCache:
                 f.flush()
             finally:
                 fcntl.flock(f, fcntl.LOCK_UN)
+
+
+class LayeredCache:
+    """Reads the committed seed recording first, then the runtime file; writes only to runtime.
+
+    A live call during a manual session or a test must never dirty the committed recording."""
+
+    def __init__(self, seed: DiskCache, runtime: DiskCache) -> None:
+        self._seed, self._runtime = seed, runtime
+
+    def get(self, key: str) -> Any:
+        hit = self._seed.get(key)
+        return hit if hit is not MISSING else self._runtime.get(key)
+
+    def put(self, key: str, kind: str, model: str, response: Any) -> None:
+        self._runtime.put(key, kind, model, response)
