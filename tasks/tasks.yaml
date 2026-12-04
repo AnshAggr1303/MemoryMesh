@@ -434,5 +434,5 @@ tasks:
     spec: ["docs/ui/README.md#fact-panel", "2D", "docs/PLAN.md#auth"]
     goal: "STRETCH, build last. The fact panel of a disputed fact shows 'Resolve: pick the correct value'. POST /memory/facts/{id}/resolve (API key, workspace-scoped; reuses resolve_human behind the existing /memory/resolve) records a decision with source=human (trust 1.0): the chosen fact becomes current, the other is rejected, and the trail shows 'Resolved by a person'."
     done_when: "API tests pass; Manual: on a disputed fact (Postgres 15 vs 16) pick a value in the panel and the graph and trail update; screenshot in PR"
-    depends_on: ["8.9"]
+    depends_on: ["8.9", "7.5"]
     cases: [RESOLVE-HUMAN-PICKS-WINNER, RESOLVE-RECORDED-IN-TRAIL, RESOLVE-REQUIRES-KEY]
