@@ -86,19 +86,12 @@ def replayed(neo4j_conn: dict[str, str]) -> Iterator[Replayed]:
 
 @pytest.mark.integration
 @pytest.mark.case("GOLD-REAL-LLM-REPLAY")
-def test_every_episode_but_e2_matches_the_golden_decisions(replayed: Replayed) -> None:
+def test_every_episode_matches_the_golden_decisions(replayed: Replayed) -> None:
+    # E2 was re-recorded (task 7.7 changed the prompt): the model also restated runs_python 3.10,
+    # which is a DUPLICATE of E1 and adds no fact, so E2 may carry that one extra decision.
     want = _want()
-    got = {k: v for k, v in replayed.decisions.items() if k != "E2"}
-    assert got == {k: v for k, v in want.items() if k != "E2"}, "real-pipeline decisions differ"
-    assert replayed.fact_count == 9, "the recorded E2 adds no foo fact: 9 of the golden 10"
-
-
-# The recorded E2 answer is one draw in which the model returned only `payments-api runs_python
-# 3.10` and missed the foo claim (eval/extraction_sampling.md: E2 matches in about 1 of 3 draws).
-# strict: the day E2 is re-recorded and passes, this test fails and must be turned into a plain one.
-@pytest.mark.integration
-@pytest.mark.case("GOLD-REAL-LLM-REPLAY")
-@pytest.mark.xfail(strict=True, reason="recorded E2 extraction missed the foo claim")
-def test_e2_matches_the_golden_decision(replayed: Replayed) -> None:
-    assert replayed.decisions["E2"] == _want()["E2"]
+    assert {k: v for k, v in replayed.decisions.items() if k != "E2"} == {
+        k: v for k, v in want.items() if k != "E2"
+    }, "real-pipeline decisions differ"
+    assert sorted(replayed.decisions["E2"]) == sorted([*want["E2"], ("DUPLICATE", "R3")])
     assert replayed.fact_count == 10, "final graph must hold exactly 10 facts"
