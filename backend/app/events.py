@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.clock import Clock
-from app.config import THRESHOLDS
+from app.config import DEFAULT_WORKSPACE, THRESHOLDS
 
 SSE_KEEPALIVE = ": keepalive\n\n"
 
@@ -20,6 +20,13 @@ class Event:
     type: str
     at: datetime
     payload: dict[str, Any]
+    workspace_id: str = DEFAULT_WORKSPACE
+    user_id: str | None = None  # set for a user-scope event: only that user's stream gets it
+
+    def visible_to(self, workspace_id: str, user_id: str | None) -> bool:
+        return self.workspace_id == workspace_id and (
+            self.user_id is None or self.user_id == user_id
+        )
 
     def envelope(self) -> dict[str, Any]:
         at = self.at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -44,9 +51,15 @@ class EventHub:
     def head(self) -> int:
         return self._head
 
-    def publish(self, type: str, payload: dict[str, Any]) -> Event:
+    def publish(
+        self,
+        type: str,
+        payload: dict[str, Any],
+        workspace_id: str = DEFAULT_WORKSPACE,
+        user_id: str | None = None,
+    ) -> Event:
         self._head += 1
-        event = Event(self._head, type, self._clock.now(), payload)
+        event = Event(self._head, type, self._clock.now(), payload, workspace_id, user_id)
         self._buffer.append(event)
         for waiter in self._waiters:
             if not waiter.done():
@@ -54,15 +67,24 @@ class EventHub:
         self._waiters.clear()
         return event
 
-    def publish_all(self, items: list[tuple[str, dict[str, Any]]]) -> list[Event]:
-        return [self.publish(t, p) for t, p in items]
+    def publish_all(
+        self,
+        items: list[tuple[str, dict[str, Any]]],
+        workspace_id: str = DEFAULT_WORKSPACE,
+        user_id: str | None = None,
+    ) -> list[Event]:
+        return [self.publish(t, p, workspace_id, user_id) for t, p in items]
 
     def since(self, last_seq: int | None) -> list[Event]:
         after = last_seq or 0
         return [e for e in self._buffer if e.seq > after]
 
     async def stream(
-        self, last_seq: int | None = None, keepalive_s: float = THRESHOLDS.SSE_KEEPALIVE_S
+        self,
+        last_seq: int | None = None,
+        keepalive_s: float = THRESHOLDS.SSE_KEEPALIVE_S,
+        workspace_id: str = DEFAULT_WORKSPACE,
+        user_id: str | None = None,
     ) -> AsyncIterator[Event | None]:
         """Replay what the client missed (when it names a seq), then follow live.
 
@@ -87,4 +109,5 @@ class EventHub:
                 continue
             for event in pending:
                 cursor = event.seq
-                yield event
+                if event.visible_to(workspace_id, user_id):  # a client never sees another's events
+                    yield event

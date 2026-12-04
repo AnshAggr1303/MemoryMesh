@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from neo4j import AsyncGraphDatabase  # noqa: E402
 from seed_files import load_expected, load_timeline  # noqa: E402
 
+from app.api.deps import in_process_key  # noqa: E402
 from app.clock import FixedClock  # noqa: E402
 from app.config import Settings, get_settings  # noqa: E402
 from app.graph.db import apply_schema  # noqa: E402
@@ -61,7 +62,7 @@ def replay(offline: bool) -> tuple[dict[str, list[tuple[str, str]]], list[str], 
     )
     decisions: dict[str, list[tuple[str, str]]] = {}
     failed: list[str] = []
-    with TestClient(app) as c:
+    with TestClient(app, headers={"X-API-Key": in_process_key()}) as c:
         for ep in episodes:
             clock.t = ep.occurred_at
             r = c.post(

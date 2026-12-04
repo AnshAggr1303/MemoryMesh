@@ -22,3 +22,12 @@ def effective(fact: Fact, at: datetime, pred: Predicate) -> float:
         return fact.confidence
     elapsed_days = max(0.0, (at - fact.last_confirmed_at).total_seconds() / _SECONDS_PER_DAY)
     return float(fact.confidence * 2.0 ** (-elapsed_days / pred.half_life_days))
+
+
+def after_losing_sources(current: float, all_confs: list[float], kept_confs: list[float]) -> float:
+    """Confidence once some sources are gone: keep any penalty already applied (the ratio),
+    but rebuild the evidence part from the sources that remain."""
+    before = noisy_or(*all_confs)
+    if before <= 0.0:
+        return current
+    return min(1.0, current * noisy_or(*kept_confs) / before)

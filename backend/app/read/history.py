@@ -56,7 +56,11 @@ async def history(
 
 
 async def explain(
-    driver: AsyncDriver, fact_id: str, at: datetime, workspace_id: str = DEFAULT_WORKSPACE
+    driver: AsyncDriver,
+    fact_id: str,
+    at: datetime,
+    workspace_id: str = DEFAULT_WORKSPACE,
+    user_id: str | None = None,
 ) -> ExplainResult | None:
-    records = await repo.execute(driver, queries.EXPLAIN, workspace_id, id=fact_id)
+    records = await repo.execute(driver, queries.EXPLAIN, workspace_id, id=fact_id, user_id=user_id)
     return _result(records[0], at) if records else None

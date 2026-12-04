@@ -12,6 +12,7 @@ from dbguard import require_wipeable_db
 
 def pytest_configure(config: pytest.Config) -> None:
     # Registered so --strict-markers accepts them.
+    _send_test_key_by_default()
     config.addinivalue_line("markers", "case(id): links a test to a named case in tests/cases.yaml")
     config.addinivalue_line(
         "markers", "realmodel: loads the real local embedding model (make test-model)"
@@ -26,23 +27,27 @@ def pytest_configure(config: pytest.Config) -> None:
 # test removes it (`client.headers.pop("X-API-Key")`) to check what an anonymous caller gets.
 
 
-@pytest.fixture(autouse=True)
-def _api_key(monkeypatch: pytest.MonkeyPatch) -> Any:
+def _send_test_key_by_default() -> None:
+    """Set at configure time, not per test: session-scoped fixtures (the golden replays) build
+    clients too. Auth tests override the env with monkeypatch and the header per request."""
     from fastapi.testclient import TestClient
 
-    from app.config import get_settings
-
-    monkeypatch.setenv("MEMORYMESH_API_KEYS", f"{TEST_API_KEY}:default")
-    get_settings.cache_clear()
+    os.environ["MEMORYMESH_API_KEYS"] = f"{TEST_API_KEY}:default"
     original = TestClient.__init__
 
     def init(self: Any, *args: Any, **kwargs: Any) -> None:
         original(self, *args, **kwargs)
         self.headers.setdefault("X-API-Key", TEST_API_KEY)
 
-    monkeypatch.setattr(TestClient, "__init__", init)
+    TestClient.__init__ = init  # type: ignore[method-assign]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_settings() -> Any:
+    from app.config import get_settings
+
+    get_settings.cache_clear()
     yield
-    monkeypatch.undo()
     get_settings.cache_clear()
 
 

@@ -10,7 +10,7 @@ from uuid import uuid4
 from neo4j import AsyncManagedTransaction
 
 from app.config import DEFAULT_WORKSPACE, THRESHOLDS, Thresholds
-from app.graph import queries, repo
+from app.graph import lookup, queries, repo
 
 Embedder = Callable[[str], Awaitable[list[float]]]
 _CANDIDATES = 3  # the index is approximate: take a few and pick by exact cosine
@@ -68,12 +68,12 @@ async def resolve_entity(
 
     vector = await embed(name) if embed is not None else None
     if vector is not None:
-        result = await repo.run(
-            tx, queries.NEAREST_ENTITIES, workspace_id, k=_CANDIDATES, embedding=vector
+        near = await lookup.widened_tx(
+            tx, queries.NEAREST_ENTITIES, workspace_id, _CANDIDATES, cfg, embedding=vector
         )
         scored = [
             (sim, str(r["id"]))
-            for r in await result.data()
+            for r in near
             if r["embedding"] is not None and len(r["embedding"]) == len(vector)
             if is_same_entity(norm, str(r["name_norm"]), sim := cosine(vector, r["embedding"]), cfg)
         ]

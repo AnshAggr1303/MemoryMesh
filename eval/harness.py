@@ -24,6 +24,7 @@ from memorymesh_runner import MemoryMeshRunner
 from results import render_results
 from scoring import EvalResult, QuestionResult, SystemRun, load_truth, score
 
+from app.api.deps import in_process_key
 from app.llm.client import LLMClient, LLMError
 from app.llm.embedder import GeminiEmbedder, build_embedder
 
@@ -231,7 +232,9 @@ def execute(args: argparse.Namespace, transport: Any = None) -> EvalResult | Non
     asyncio.run(_wipe())
     clock = FixedClock(episodes[0].occurred_at)
     actual: dict[str, list[str]] = {}
-    with TestClient(_build_graph(args, cfg, tracker, clock)) as api:
+    with TestClient(
+        _build_graph(args, cfg, tracker, clock), headers={"X-API-Key": in_process_key()}
+    ) as api:
         for ep in episodes:
             clock.t = ep.occurred_at  # recorded_at follows the simulated clock
             r = api.post(

@@ -97,7 +97,7 @@ Nothing is ever a dead end: a rejected or disputed fact can come back through ev
 Consolidation is serialised per (entity, predicate) by a write lock inside Neo4j, so correctness doesn't depend on running one worker.
 
 - **Two stages.** Stage A (save the episode, extract, resolve entities) can run in parallel. Stage B (lock, read candidates, `decide()`, apply, propagate) runs as one Neo4j write transaction per claim.
-- **The lock.** The first statement of each stage-B transaction is `MERGE (k:FactKey {key: $entity_id + '|' + $predicate}) SET k.touched = timestamp()`. Writing that node takes Neo4j's exclusive lock until commit, so two transactions on the same key queue behind each other, even across processes. Entities are created with MERGE on a unique `name_norm` constraint, so a race creates one entity, not two. The driver's `execute_write` retries deadlocks automatically.
+- **The lock.** The first statement of each stage-B transaction is `MERGE (k:FactKey {key: $entity_id + '|' + $predicate}) SET k.touched = timestamp()`. Writing that node takes Neo4j's exclusive lock until commit, so two transactions on the same key queue behind each other, even across processes. Entities are created with MERGE on a unique `(workspace_id, name_norm)` constraint, so a race creates one entity, not two. The driver's `execute_write` retries deadlocks automatically.
 - **Ordering.** The queue is FIFO by arrival. One worker by default, so the demo and golden tests are deterministic. `WORKERS=4` is used in one concurrency test to prove the lock.
 - **Waiting.** Each episode has a status: pending, processing, done or failed. Ways to wait for it:
   - `GET /memory/episodes/{id}` returns the status and its decisions.
@@ -421,7 +421,7 @@ All statements live in `graph/queries.py` as named constants. `apply.py` compose
 
 ```cypher
 CREATE CONSTRAINT entity_id   IF NOT EXISTS FOR (e:Entity)   REQUIRE e.id IS UNIQUE;
-CREATE CONSTRAINT entity_norm IF NOT EXISTS FOR (e:Entity)   REQUIRE e.name_norm IS UNIQUE;
+CREATE CONSTRAINT entity_ws_norm IF NOT EXISTS FOR (e:Entity) REQUIRE (e.workspace_id, e.name_norm) IS UNIQUE;
 CREATE CONSTRAINT fact_id     IF NOT EXISTS FOR (f:Fact)     REQUIRE f.id IS UNIQUE;
 CREATE CONSTRAINT episode_id  IF NOT EXISTS FOR (ep:Episode) REQUIRE ep.id IS UNIQUE;
 CREATE CONSTRAINT episode_hash IF NOT EXISTS FOR (ep:Episode) REQUIRE ep.content_hash IS UNIQUE;

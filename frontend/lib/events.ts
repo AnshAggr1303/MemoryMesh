@@ -34,10 +34,13 @@ export function useGraphStream() {
     };
   }, []);
   useEffect(() => {
-    const es = new EventSource(`${api.eventsUrl()}?last_event_id=0`);
-    const onMsg = (m: MessageEvent) => dispatch({ kind: "event", ev: JSON.parse(m.data) as StreamEvent });
-    TYPES.forEach((t) => es.addEventListener(t, onMsg));
-    return () => es.close();
+    const ctl = new AbortController();
+    api
+      .streamEvents((type, data) => {
+        if (TYPES.includes(type)) dispatch({ kind: "event", ev: JSON.parse(data) as StreamEvent });
+      }, ctl.signal)
+      .catch(() => {}); // an aborted or dropped stream just stops; the snapshot is still shown
+    return () => ctl.abort();
   }, []);
   return graph;
 }
