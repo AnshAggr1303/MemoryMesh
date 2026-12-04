@@ -17,7 +17,7 @@ DEFAULT_EMBED_MODEL = "gemini-embedding-001"
 # EmbeddingGemma (google/embeddinggemma-300m) is gated on Hugging Face: it needs a login, so a clean
 # clone could not start. bge-base is open, 768-d; set EMBED_LOCAL_MODEL to switch once licensed.
 DEFAULT_LOCAL_EMBED_MODEL = "BAAI/bge-base-en-v1.5"
-DEFAULT_WORKSPACE = "default"  # one workspace until API keys pick it (task 7.5)
+DEFAULT_WORKSPACE = "default"  # scripts and tests use it; API keys pick the real one
 
 
 class Settings(BaseSettings):
@@ -54,7 +54,9 @@ class Settings(BaseSettings):
     neo4j_password: str = "testpassword"
     use_fakes: bool = False  # USE_FAKES=1: offline fakes instead of the LLM (tests, CI, demos)
     cors_origins: str = "http://localhost:3000"  # CORS_ORIGINS, comma-separated: the console
-    default_workspace: str = DEFAULT_WORKSPACE  # DEFAULT_WORKSPACE: used until keys decide
+    default_workspace: str = DEFAULT_WORKSPACE  # DEFAULT_WORKSPACE: where scripts write
+    # MEMORYMESH_API_KEYS="key:workspace,key:workspace"; empty means every request is refused.
+    memorymesh_api_keys: str = ""
     workers: int = 1  # WORKERS: stage-B consumers; one keeps replays deterministic
 
 
@@ -96,6 +98,8 @@ class Thresholds:
     RETRIEVE_K: int = 50  # per list; time filtering happens afterwards, so leave room (spec 2C)
     EVENT_BUFFER: int = 2000  # events kept for Last-Event-ID replay (spec 2G)
     SSE_KEEPALIVE_S: float = 15.0  # idle gap before a keepalive comment, so proxies stay open
+    LOOKUP_K_GROWTH: int = 4  # a workspace-filtered index lookup asks for this many times more
+    LOOKUP_K_MAX: int = 20_000  # ...until it has enough matches, the index is exhausted, or this
     WAIT_POLL_S: float = 0.05  # how often wait_done re-reads an episode's status
 
 

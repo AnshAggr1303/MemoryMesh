@@ -6,11 +6,13 @@ from collections.abc import Awaitable, Callable
 from typing import Any, TypeVar
 
 import pytest
+from authkeys import TEST_API_KEY
 from dbguard import require_wipeable_db
 
 
 def pytest_configure(config: pytest.Config) -> None:
     # Registered so --strict-markers accepts them.
+    _send_test_key_by_default()
     config.addinivalue_line("markers", "case(id): links a test to a named case in tests/cases.yaml")
     config.addinivalue_line(
         "markers", "realmodel: loads the real local embedding model (make test-model)"
@@ -19,6 +21,34 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers", "network: calls the real Gemini API; needs GEMINI_API_KEY (make test-net)"
     )
+
+
+# Every API test runs with one key mapped to the default workspace; TestClient sends it unless a
+# test removes it (`client.headers.pop("X-API-Key")`) to check what an anonymous caller gets.
+
+
+def _send_test_key_by_default() -> None:
+    """Set at configure time, not per test: session-scoped fixtures (the golden replays) build
+    clients too. Auth tests override the env with monkeypatch and the header per request."""
+    from fastapi.testclient import TestClient
+
+    os.environ["MEMORYMESH_API_KEYS"] = f"{TEST_API_KEY}:default"
+    original = TestClient.__init__
+
+    def init(self: Any, *args: Any, **kwargs: Any) -> None:
+        original(self, *args, **kwargs)
+        self.headers.setdefault("X-API-Key", TEST_API_KEY)
+
+    TestClient.__init__ = init  # type: ignore[method-assign]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_settings() -> Any:
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 # ---- Neo4j fixtures (integration tests only; sync wrappers over asyncio.run) ----

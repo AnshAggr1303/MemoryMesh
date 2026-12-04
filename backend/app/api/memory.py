@@ -1,13 +1,13 @@
 """POST /memory/add and GET /memory/episodes/{id} (spec 1.5)."""
 
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from neo4j import AsyncManagedTransaction
 from pydantic import BaseModel, Field
 
-from app.api.deps import workspace_of
+from app.api.deps import require_key, workspace_of
 from app.config import THRESHOLDS
 from app.events import SSE_KEEPALIVE, sse_frame
 from app.graph import episodes, queries, repo
@@ -24,7 +24,17 @@ from app.write.forget import delete_user
 from app.write.ingest import ingest
 from app.write.resolve import normalise_name
 
-router = APIRouter(prefix="/memory")
+router = APIRouter(prefix="/memory", dependencies=[Depends(require_key)])
+Scope = Literal["workspace", "user"]
+
+
+def reader(scope: Scope, user_id: str | None) -> str | None:
+    """The user whose own facts a read may include: only `scope=user` names one."""
+    if scope == "user":
+        if not user_id:
+            raise HTTPException(422, "scope=user needs a user_id")
+        return user_id
+    return None
 
 
 @router.post("/add")
@@ -47,6 +57,8 @@ async def add(body: EpisodeIn, request: Request, wait: bool = False) -> dict[str
                 "occurred_at": episode.occurred_at.isoformat(),
                 "text_preview": episode.text[:80],
             },
+            ws,
+            episode.user_id if episode.scope == "user" else None,
         )
         state.worker.submit(episode.id, ws)
     if wait:
@@ -63,12 +75,15 @@ async def add(body: EpisodeIn, request: Request, wait: bool = False) -> dict[str
 
 
 @router.get("/episodes")
-async def list_episodes(request: Request) -> list[dict[str, Any]]:
+async def list_episodes(
+    request: Request, scope: Scope = "workspace", user_id: str | None = None
+) -> list[dict[str, Any]]:
     """Every episode, newest first, with the decisions it produced (the Episodes page)."""
     driver = request.app.state.driver
     ws = workspace_of(request)
-    eps = await repo.execute(driver, queries.LIST_EPISODES, ws)
-    decs = await repo.execute(driver, queries.LIST_EPISODE_DECISIONS, ws)
+    me = reader(scope, user_id)
+    eps = await repo.execute(driver, queries.LIST_EPISODES, ws, user_id=me)
+    decs = await repo.execute(driver, queries.LIST_EPISODE_DECISIONS, ws, user_id=me)
     by_ep: dict[str, list[dict[str, Any]]] = {}
     for r in decs:
         by_ep.setdefault(r["episode_id"], []).append(
@@ -130,7 +145,7 @@ async def resolve(body: ResolveIn, request: Request) -> dict[str, Any]:
     now = state.clock.now()
     ws = workspace_of(request)
 
-    async def work(tx: AsyncManagedTransaction) -> tuple[list[Plan], list[Any]]:
+    async def work(tx: AsyncManagedTransaction) -> tuple[list[Plan], list[Any], tuple[str, ...]]:
         rec = Recorder(ws)  # fresh per attempt: the driver may retry this function
         result = await repo.run(tx, queries.GET_FACT_KEY, ws, id=body.winner_fact_id)
         row = await result.single()
@@ -150,16 +165,17 @@ async def resolve(body: ResolveIn, request: Request) -> dict[str, Any]:
             on_plan=rec.add_plan,
             workspace_id=ws,
         )
-        return done, await rec.finish(tx, key, before)
+        return done, await rec.finish(tx, key, before), key
 
     try:
         async with state.driver.session() as session:
-            plans, events = await session.execute_write(work)
+            plans, events, key = await session.execute_write(work)
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
-    state.events.publish_all(events)  # after the commit
+    owner = key[4] if len(key) > 3 and key[4] else None
+    state.events.publish_all(events, ws, owner)  # after the commit
     plan = plans[0]
     return {
         "decision": plan.decision.model_dump(mode="json"),
@@ -170,7 +186,9 @@ async def resolve(body: ResolveIn, request: Request) -> dict[str, Any]:
 
 
 @router.get("/events")
-async def events(request: Request, last_event_id: int | None = None) -> StreamingResponse:
+async def events(
+    request: Request, last_event_id: int | None = None, user_id: str | None = None
+) -> StreamingResponse:
     """Server-sent events (spec 2G). A reconnect names its last seq in `Last-Event-ID`."""
     header = request.headers.get("last-event-id")
     last = last_event_id
@@ -180,9 +198,10 @@ async def events(request: Request, last_event_id: int | None = None) -> Streamin
         except ValueError:
             pass  # an unparseable id is the same as none: live only
     hub = request.app.state.events
+    ws = workspace_of(request)
 
     async def frames() -> Any:
-        async for event in hub.stream(last):
+        async for event in hub.stream(last, workspace_id=ws, user_id=user_id or None):
             yield SSE_KEEPALIVE if event is None else sse_frame(event)
 
     return StreamingResponse(
@@ -193,12 +212,15 @@ async def events(request: Request, last_event_id: int | None = None) -> Streamin
 
 
 @router.get("/graph")
-async def graph(request: Request) -> dict[str, Any]:
+async def graph(
+    request: Request, scope: Scope = "workspace", user_id: str | None = None
+) -> dict[str, Any]:
     """The whole graph as the UI draws it, so a reload shows it before any event arrives."""
     driver = request.app.state.driver
     ws = workspace_of(request)
-    fact_rows = await repo.execute(driver, queries.GRAPH_FACTS, ws)
-    edge_rows = await repo.execute(driver, queries.GRAPH_EDGES, ws)
+    me = reader(scope, user_id)
+    fact_rows = await repo.execute(driver, queries.GRAPH_FACTS, ws, user_id=me)
+    edge_rows = await repo.execute(driver, queries.GRAPH_EDGES, ws, user_id=me)
     return {
         "facts": [fact_view(to_native(r["f"]), r["entity_name"]) for r in fact_rows],
         "edges": [{"from": r["from"], "to": r["to"], "type": r["type"]} for r in edge_rows],
@@ -265,9 +287,13 @@ async def history(
 
 
 @router.get("/explain")
-async def explain(request: Request, fact_id: str) -> ExplainResult:
+async def explain(
+    request: Request, fact_id: str, scope: Scope = "workspace", user_id: str | None = None
+) -> ExplainResult:
     state = request.app.state
-    result = await explain_fact(state.driver, fact_id, state.clock.now(), workspace_of(request))
+    result = await explain_fact(
+        state.driver, fact_id, state.clock.now(), workspace_of(request), reader(scope, user_id)
+    )
     if result is None:
         raise HTTPException(404, f"fact {fact_id} not found")
     return result

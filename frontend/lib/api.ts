@@ -148,5 +148,34 @@ export const api = {
   episodes: () => request<EpisodeRow[]>("/memory/episodes"),
   replaySeed: () => request<{ added: number }>("/memory/replay-seed", { method: "POST" }),
   graph: () => request<GraphSnapshot>("/memory/graph"),
-  eventsUrl: () => `${BASE}/memory/events`,
+  // EventSource cannot send X-API-Key, so the stream is read with fetch and parsed by hand.
+  streamEvents: async (
+    onEvent: (type: string, data: string) => void,
+    signal: AbortSignal,
+  ): Promise<void> => {
+    const res = await fetch(`${BASE}/memory/events?last_event_id=0`, {
+      headers: KEY ? { "X-API-Key": KEY } : {},
+      signal,
+    });
+    if (!res.ok || !res.body) throw new ApiError(res.status, await res.text());
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      buf += value;
+      let end: number;
+      while ((end = buf.indexOf("\n\n")) >= 0) {
+        const block = buf.slice(0, end);
+        buf = buf.slice(end + 2);
+        let type = "message";
+        const data: string[] = [];
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event: ")) type = line.slice(7);
+          else if (line.startsWith("data: ")) data.push(line.slice(6));
+        }
+        if (data.length) onEvent(type, data.join("\n"));
+      }
+    }
+  },
 };

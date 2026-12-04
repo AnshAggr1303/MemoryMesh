@@ -75,9 +75,11 @@ class Worker:
                 await t
         self._tasks = []
 
-    def _publish(self, items: list[Event]) -> None:
+    def _publish(self, items: list[Event], ep: Episode | None, workspace_id: str = "") -> None:
         if self._events is not None:
-            self._events.publish_all(items)
+            user = ep.user_id if ep is not None and ep.scope == "user" else None
+            ws = ep.workspace_id if ep is not None else workspace_id
+            self._events.publish_all(items, ws, user)
 
     def submit(self, episode_id: str, workspace_id: str = DEFAULT_WORKSPACE) -> None:
         self._queue.put_nowait((workspace_id, episode_id))
@@ -106,13 +108,18 @@ class Worker:
             try:
                 await self._process(episode_id, workspace_id)
             except Exception as exc:  # never let one bad episode kill the consumer
+                ep = None
+                with contextlib.suppress(Exception):  # who may see the failure: the owner's scope
+                    ep = await episodes.get_episode(self._driver, episode_id, workspace_id)
                 self._publish(
                     [
                         (
                             "episode.failed",
                             {"episode_id": episode_id, "error": f"{type(exc).__name__}: {exc}"},
                         )
-                    ]
+                    ],
+                    ep,
+                    workspace_id,
                 )
                 # Even if recording the failure fails (database down), keep consuming: a dead
                 # consumer would make drain() wait forever on items nobody takes.
@@ -156,7 +163,8 @@ class Worker:
                         ],
                     },
                 )
-            ]
+            ],
+            ep,
         )
         decision_ids: list[str] = []
         for claim in claims:
@@ -164,7 +172,7 @@ class Worker:
         await episodes.set_status(self._driver, episode_id, "done", None, workspace_id)
         ms = int((time.monotonic() - started) * 1000)
         self._publish(
-            [("episode.done", {"episode_id": ep.id, "decisions": decision_ids, "ms": ms})]
+            [("episode.done", {"episode_id": ep.id, "decisions": decision_ids, "ms": ms})], ep
         )
 
     async def _stage_b(self, ep: Episode, claim: Claim) -> list[str]:
@@ -187,7 +195,8 @@ class Worker:
                             "matched_by": resolved.matched_by,
                         },
                     )
-                ]
+                ],
+                ep,
             )
 
             async def work(
@@ -201,7 +210,7 @@ class Worker:
                 return events, rec.decision_ids, created
 
             events, decision_ids, created = await session.execute_write(work)
-        self._publish(events)  # only after the commit
+        self._publish(events, ep)  # only after the commit
         await self._embed_facts(created, ep.workspace_id)
         return decision_ids
 

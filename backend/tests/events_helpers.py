@@ -4,6 +4,8 @@ import asyncio
 import json
 from typing import Any
 
+from authkeys import TEST_API_KEY
+
 from app.clock import FixedClock
 from app.events import EventHub
 from app.main import create_app
@@ -64,7 +66,10 @@ async def read_sse(
         "raw_path": b"/memory/events",
         "query_string": query.encode(),
         "root_path": "",
-        "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+        "headers": [
+            (k.lower().encode(), v.encode())
+            for k, v in ({"X-API-Key": TEST_API_KEY} | (headers or {})).items()
+        ],
         "client": ("testclient", 5000),
         "server": ("testserver", 80),
         "app": app,

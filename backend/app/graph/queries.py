@@ -20,8 +20,14 @@ def _visible(var: str) -> str:
     return f"(coalesce({var}.scope, 'workspace') = 'workspace' OR {var}.user_id = $user_id)"
 
 
+# Episodes a reader may see: workspace-scope ones, plus the user's own.
+def _ep_visible(var: str) -> str:
+    return f"(coalesce({var}.scope, 'workspace') = 'workspace' OR {var}.user_id = $user_id)"
+
+
 _FACT_VIEW = """f {.id, .entity_id, .predicate, .value, .context, .status, .confidence,
           .valid_from, .valid_to, .needs_review}"""
+
 _SOURCE_MAP = "{.id, .source_name, .source_type, .trust, .occurred_at, .text}"
 
 # --- write primitives, composed by write/apply.py -------------------------------------------
@@ -148,13 +154,13 @@ RETURN e.id AS id
 """
 
 # Candidate entities by name embedding. The index's own score is approximate (about 3e-4 off),
-# so resolve.py recomputes the exact cosine from the stored vector. The workspace filter runs
-# after the index lookup, so ask for a few more than needed.
+# so resolve.py recomputes the exact cosine from the stored vector. `mine` marks our own rows;
+# graph/lookup.py widens k until enough of them came back.
 NEAREST_ENTITIES = f"""
 CALL db.index.vector.queryNodes('entity_vec', $k, $embedding)
 YIELD node
-WHERE {_ws("node")}
-RETURN node.id AS id, node.name_norm AS name_norm, node.embedding AS embedding
+RETURN node.id AS id, node.name_norm AS name_norm, node.embedding AS embedding,
+       {_ws("node")} AS mine
 """
 
 ADD_ALIAS = f"""
@@ -199,14 +205,14 @@ ORDER BY d.created_at, d.seq, d.id
 
 LIST_EPISODES = f"""
 MATCH (ep:Episode)
-WHERE {_ws("ep")}
+WHERE {_ws("ep")} AND {_ep_visible("ep")}
 RETURN ep {{.*}} AS ep
 ORDER BY ep.occurred_at DESC, ep.ingested_at DESC
 """
 
 LIST_EPISODE_DECISIONS = f"""
 MATCH (d:Decision)-[:FROM_EPISODE]->(ep:Episode)
-WHERE {_ws("d")} AND {_ws("ep")}
+WHERE {_ws("d")} AND {_ws("ep")} AND {_ep_visible("ep")}
 RETURN ep.id AS episode_id, d {{.*}} AS decision
 ORDER BY d.created_at, d.seq, d.id
 """
@@ -234,6 +240,19 @@ MATCH (ep:Episode)
 WHERE {_ws("ep")} AND ep.user_id = $user_id
 DETACH DELETE ep
 RETURN count(*) AS n
+"""
+
+# Workspace facts a user's episodes back, with every source and what each source claimed, read
+# before the delete so the lost evidence can be taken out of their confidence.
+USER_SOURCED_FACTS = f"""
+MATCH (f:Fact)
+WHERE {_ws("f")} AND coalesce(f.scope, 'workspace') = 'workspace'
+  AND EXISTS {{ (f)-[:FROM_SOURCE]->(u:Episode) WHERE {_ws("u")} AND u.user_id = $user_id }}
+RETURN f.id AS id, f.confidence AS confidence, f.pre_review_confidence AS pre_review,
+  [(f)-[:FROM_SOURCE]->(ep:Episode) WHERE {_ws("ep")} | {{
+    user_id: ep.user_id, trust: ep.trust,
+    claims: [(d:Decision)-[:FROM_EPISODE]->(ep) WHERE (d)-[:DECIDED|AFFECTED]->(f) | d.claim]
+  }}] AS sources
 """
 
 # --- recovery: propagation, dependencies, disputes (spec 1.4, 1.6, 2C) -----------------------
@@ -359,17 +378,15 @@ RETURN a.id AS a, b.id AS b
 
 # --- retrieval lists (spec 2C) ---------------------------------------------------------------
 
-# The workspace filter follows the index lookup, so other workspaces can use up part of k.
+# `mine` marks this workspace's rows; graph/lookup.py widens k so other workspaces never crowd out.
 VECTOR_FACTS = f"""
 CALL db.index.vector.queryNodes('fact_vec', $k, $qvec) YIELD node, score
-WHERE {_ws("node")}
-RETURN node.id AS id ORDER BY score DESC
+RETURN node.id AS id, {_ws("node")} AS mine ORDER BY score DESC
 """
 
 TEXT_FACTS = f"""
 CALL db.index.fulltext.queryNodes('fact_text', $q, {{limit: $k}}) YIELD node, score
-WHERE {_ws("node")}
-RETURN node.id AS id ORDER BY score DESC
+RETURN node.id AS id, {_ws("node")} AS mine ORDER BY score DESC
 """
 
 # Names come from the parser (normalised); the predicate narrows the facts when it is set.
@@ -399,14 +416,21 @@ SET_FACT_EMBEDDING = f"MATCH (f:Fact {{id: $id}}) WHERE {_ws('f')} SET f.embeddi
 
 # --- history and explain (spec 2C) -----------------------------------------------------------
 
+
+def _ep_of_decision() -> str:
+    """A decision is shown only when the episode it came from is visible to the reader."""
+    return "any(src IN [(d)-[:FROM_EPISODE]->(e2:Episode) | e2] WHERE " + _ep_visible("src") + ")"
+
+
 _FACT_DETAIL = f"""
 RETURN f {{.*, embedding: null}} AS fact,
-  [(d:Decision)-[:DECIDED|AFFECTED]->(f) | d {{.*}}] AS decisions,
-  [(f)-[:FROM_SOURCE]->(ep:Episode) | ep {_SOURCE_MAP}] AS sources,
-  [(f)-[:SUPERSEDES|REFINES]->(p:Fact) | p {{.*, embedding: null}}] AS replaced,
-  [(f)-[:CONFLICTS_WITH]-(c:Fact) | c {{.*, embedding: null}}] AS rivals,
-  [(f)-[:DEPENDS_ON]->(b:Fact) | b {{.*, embedding: null}}] AS depends_on,
-  [(x:Fact)-[:DEPENDS_ON]->(f) | x {{.*, embedding: null}}] AS dependents
+  [(d:Decision)-[:DECIDED|AFFECTED]->(f) WHERE {_ep_of_decision()} | d {{.*}}] AS decisions,
+  [(f)-[:FROM_SOURCE]->(ep:Episode) WHERE {_ep_visible("ep")} | ep {_SOURCE_MAP}] AS sources,
+  [(f)-[:SUPERSEDES|REFINES]->(p:Fact) WHERE {_visible("p")} | p {{.*, embedding: null}}]
+    AS replaced,
+  [(f)-[:CONFLICTS_WITH]-(c:Fact) WHERE {_visible("c")} | c {{.*, embedding: null}}] AS rivals,
+  [(f)-[:DEPENDS_ON]->(b:Fact) WHERE {_visible("b")} | b {{.*, embedding: null}}] AS depends_on,
+  [(x:Fact)-[:DEPENDS_ON]->(f) WHERE {_visible("x")} | x {{.*, embedding: null}}] AS dependents
 """
 
 HISTORY = f"""
@@ -419,7 +443,7 @@ ORDER BY f.valid_from, f.recorded_at
 
 EXPLAIN = f"""
 MATCH (f:Fact {{id: $id}})
-WHERE {_ws("f")}
+WHERE {_ws("f")} AND {_visible("f")}
 {_FACT_DETAIL}
 """
 
@@ -434,17 +458,17 @@ RETURN f.id AS id, e.name AS entity, b.predicate AS predicate, b.value AS value,
 # Everything the home graph draws, for a page load before any event arrives.
 GRAPH_FACTS = f"""
 MATCH (f:Fact)-[:ABOUT]->(e:Entity)
-WHERE {_ws("f")} AND {_ws("e")}
+WHERE {_ws("f")} AND {_ws("e")} AND {_visible("f")}
 RETURN {_FACT_VIEW} AS f, e.name AS entity_name
 ORDER BY f.id
 """
 
 GRAPH_EDGES = f"""
 MATCH (a:Fact)-[r:SUPERSEDES|REFINES|CONFLICTS_WITH|DEPENDS_ON]->(b:Fact)
-WHERE {_ws("a")} AND {_ws("b")}
+WHERE {_ws("a")} AND {_ws("b")} AND {_visible("a")} AND {_visible("b")}
 RETURN a.id AS `from`, b.id AS `to`, type(r) AS type
 UNION
 MATCH (f:Fact)-[:ABOUT]->(e:Entity)
-WHERE {_ws("f")} AND {_ws("e")}
+WHERE {_ws("f")} AND {_ws("e")} AND {_visible("f")}
 RETURN f.id AS `from`, e.id AS `to`, 'ABOUT' AS type
 """

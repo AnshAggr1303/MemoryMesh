@@ -16,6 +16,7 @@ os.environ["USE_FAKES"] = "1"
 
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app.api.deps import in_process_key  # noqa: E402
 from app.clock import FixedClock  # noqa: E402
 from app.config import get_settings  # noqa: E402
 from app.llm.embedder import build_embedder  # noqa: E402
@@ -40,7 +41,7 @@ def main() -> int:
     except Exception as exc:  # no weights, no network: seed without embeddings
         print(f"No embedder ({exc}); seeding without embeddings.")
     app = create_app(clock=clock, embed=embed, embed_query=embed_query)
-    with TestClient(app) as c:
+    with TestClient(app, headers={"X-API-Key": in_process_key()}) as c:
         for ep in episodes:
             clock.t = (
                 ep.occurred_at

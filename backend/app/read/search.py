@@ -9,7 +9,7 @@ from typing import Any
 from neo4j import AsyncDriver
 
 from app.config import DEFAULT_WORKSPACE, THRESHOLDS, Thresholds
-from app.graph import queries, repo
+from app.graph import lookup, queries, repo
 from app.graph.convert import as_utc, to_native
 from app.models import EpisodeRef, Fact, ParsedQuery, SearchQuery, SearchResult
 from app.read import guard
@@ -32,6 +32,13 @@ def _lucene(question: str) -> str | None:
 async def _ids(driver: AsyncDriver, query: str, ws: str, **params: Any) -> list[str]:
     records = await repo.execute(driver, query, ws, **params)
     return [r["id"] for r in records]
+
+
+async def _index_ids(
+    driver: AsyncDriver, query: str, ws: str, cfg: Thresholds, **params: Any
+) -> list[str]:
+    records = await lookup.widened(driver, query, ws, cfg.RETRIEVE_K, cfg, **params)
+    return [r["id"] for r in records][: cfg.RETRIEVE_K]
 
 
 async def search(
@@ -60,13 +67,11 @@ async def search(
     if question_embed is not None:
         try:
             qvec = await question_embed(q.query)
-            lists["vector"] = await _ids(
-                driver, queries.VECTOR_FACTS, ws, k=cfg.RETRIEVE_K, qvec=qvec
-            )
+            lists["vector"] = await _index_ids(driver, queries.VECTOR_FACTS, ws, cfg, qvec=qvec)
         except Exception as exc:  # no vector hits is a weaker search, not a failed one
             log.warning("vector retrieval skipped: %s", exc)
     if (text := _lucene(q.query)) is not None:
-        lists["text"] = await _ids(driver, queries.TEXT_FACTS, ws, q=text, k=cfg.RETRIEVE_K)
+        lists["text"] = await _index_ids(driver, queries.TEXT_FACTS, ws, cfg, q=text)
     if parsed.entities:
         lists["entity"] = await _ids(
             driver,
@@ -138,7 +143,9 @@ async def _unknown(
         if embed is not None:
             try:
                 vec = await embed(name)
-                near = await repo.execute(driver, queries.NEAREST_ENTITIES, ws, k=3, embedding=vec)
+                near = await lookup.widened(
+                    driver, queries.NEAREST_ENTITIES, ws, 3, cfg, embedding=vec
+                )
                 if any(
                     r["embedding"] is not None
                     and len(r["embedding"]) == len(vec)

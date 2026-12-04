@@ -5,9 +5,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from app.api.deps import require_key
 from app.config import get_settings
 
 # eval/ is not part of the app package; the baseline is reused, not copied, so the two cannot drift.
@@ -18,7 +19,7 @@ if _EVAL not in sys.path:
 from baseline_rag import BaselineRunner  # type: ignore[import-not-found]  # noqa: E402
 from config import EvalConfig  # type: ignore[import-not-found]  # noqa: E402
 
-router = APIRouter(prefix="/baseline")
+router = APIRouter(prefix="/baseline", dependencies=[Depends(require_key)])
 
 
 @lru_cache(maxsize=1)
