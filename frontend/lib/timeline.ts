@@ -117,7 +117,11 @@ export function buildLane(
   if (disputeAt !== undefined) bands.push({ from: disputeAt, to: dates("RESOLVE").find((x) => x >= disputeAt) ?? end, label: "dispute" });
 
   // When learned: what memory believed was CURRENT, as it was told. Backfilled history is a correction, not a belief.
-  const backfilled = (r: ExplainResult) => r.decisions[0]?.type === "BACKFILL";
+  // A split copy inherits the original's recording date, so only a fact first recorded by the backfill counts.
+  const backfilled = (r: ExplainResult) => {
+    const d = r.decisions[0];
+    return d?.type === "BACKFILL" && t(r.fact.recorded_at) >= t(d.created_at);
+  };
   const beliefs = rows
     .filter((r) => r.fact.status !== "rejected" && !backfilled(r))
     .sort((a, b) => t(a.fact.recorded_at) - t(b.fact.recorded_at))

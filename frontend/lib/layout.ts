@@ -26,13 +26,16 @@ export async function layout(nodes: ViewNode[], edges: ViewEdge[]): Promise<Reco
     const u = { x: Math.cos(a), y: Math.sin(a) };
     const p = { x: -u.y, y: u.x };
     out[top] = { x: u.x * RING, y: u.y * RING };
+    // Rows are wider than tall: space them by the direction they run in.
+    const step = STEP + 70 * Math.abs(u.x);
+    const side = SIDE + 65 * Math.abs(u.y);
     let level = [top];
     for (let d = 1; level.length; d++) {
       const next = level.flatMap((n) => children.get(n) ?? []).filter((n) => !(n in out));
       next.forEach((n, k) => {
-        const along = RING + Math.ceil(d / 2) * STEP + Math.floor(k / 2) * STEP;
-        const side = (d % 2 ? -1 : 1) * SIDE * (k % 2 ? -1 : 1);
-        out[n] = { x: u.x * along + p.x * side, y: u.y * along + p.y * side };
+        const along = RING + Math.ceil(d / 2) * step + Math.floor(k / 2) * step;
+        const off = (d % 2 ? -1 : 1) * side * (k % 2 ? -1 : 1);
+        out[n] = { x: u.x * along + p.x * off, y: u.y * along + p.y * off };
       });
       level = next;
     }
@@ -40,7 +43,7 @@ export async function layout(nodes: ViewNode[], edges: ViewEdge[]): Promise<Reco
 
   for (const e of dependents) {
     const near = out[e.target];
-    if (near) out[e.source] = { x: near.x + 170, y: near.y + 20 };
+    if (near) out[e.source] = { x: near.x + 40, y: near.y + 100 };
   }
   // Anything unplaced (no edges yet) goes on the ring so it still shows.
   nodes.filter((n) => !(n.id in out)).forEach((n, i) => (out[n.id] = { x: RING * 1.6, y: i * STEP }));
