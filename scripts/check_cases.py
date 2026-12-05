@@ -5,7 +5,8 @@
   python scripts/check_cases.py --task 1.3      # also fail if any case of task 1.3 has no test
   python scripts/check_cases.py --from-pr-body  # read "Task: X.Y" lines from $PR_BODY (CI)
 
-Static scan for @pytest.mark.case("ID") so it needs no imports from the app.
+Static scan for @pytest.mark.case("ID") (and `// @case ID` in frontend/**/*.test.ts)
+so it needs no imports from the app.
 """
 
 import argparse
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CASES_FILE = ROOT / "tests" / "cases.yaml"
 TEST_DIRS = [ROOT / "backend" / "tests", ROOT / "tests"]
 MARK = re.compile(r"""mark\.case\(\s*["']([A-Z0-9][A-Z0-9-]*)["']\s*\)""")
+TS_MARK = re.compile(r"//\s*@case\s+([A-Z0-9][A-Z0-9-]*)")  # frontend Vitest tests
 TASK_LINE = re.compile(r"^\s*Task:\s*([0-9]+\.[0-9]+)\s*$", re.MULTILINE)
 
 
@@ -38,6 +40,13 @@ def scan_tests() -> dict[str, list[str]]:
             continue
         for path in base.rglob("test_*.py"):
             for case_id in MARK.findall(path.read_text(encoding="utf-8")):
+                found.setdefault(case_id, []).append(str(path.relative_to(ROOT)))
+    web = ROOT / "frontend"
+    if web.exists():
+        for path in web.rglob("*.test.ts"):
+            if "node_modules" in path.parts:
+                continue
+            for case_id in TS_MARK.findall(path.read_text(encoding="utf-8")):
                 found.setdefault(case_id, []).append(str(path.relative_to(ROOT)))
     return found
 

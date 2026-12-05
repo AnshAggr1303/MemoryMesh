@@ -6,6 +6,7 @@ import { api, type BaselineAnswer, type SearchFact, type SearchResult } from "@/
 import { useAsOf } from "@/lib/as-of";
 import { humanize, factKind } from "@/lib/graph-view";
 import type { FactView } from "@/lib/graph-store";
+import { buildChips, leadValue, stripMarkers } from "@/lib/search-view";
 import { FactPanel } from "./fact-panel";
 
 // The four starter questions, from docs/ui/Search.dc.html.
@@ -15,8 +16,6 @@ const SUGGESTIONS = [
   { text: "Is foo still verified?", kind: "dependency", Icon: AlertTriangle },
   { text: "Which Postgres does it use?", kind: "conflict", Icon: GitMerge },
 ];
-
-const day = (iso: string) => new Date(iso).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
 
 const toView = (f: SearchFact): FactView => ({
   id: f.fact.id,
@@ -104,9 +103,10 @@ export function SearchPalette() {
   const cited = answer ? result!.facts.filter((f) => answer.citations.includes(f.fact.id)) : [];
   // One big value per context; the first (best ranked) fact of a context leads.
   const values = cited.filter((f, i) => cited.findIndex((g) => g.fact.context === f.fact.context) === i);
-  const chips = [...new Map(cited.flatMap((f) => f.sources).map((s) => [s.id, s])).values()];
+  const chips = buildChips(cited);
+  const lead = leadValue(cited, answer?.answer_value ?? null);
   const flagged = cited.some((f) => f.flags.includes("needs_review"));
-  const text = answer?.answer_text.replace(/\s*\[F\d+\]/g, "") ?? "";
+  const text = stripMarkers(answer?.answer_text ?? "");
 
   return (
     <>
@@ -191,13 +191,13 @@ export function SearchPalette() {
                   {(flagged || answer.caveats.length > 0) && (
                     <div className="flex items-center gap-2 rounded-[10px] bg-[#FBF3DC] px-3 py-2 text-[13px] text-[#5A4100]">
                       <span className="size-[7px] shrink-0 rounded-full bg-[#E0A526]" />
-                      {answer.caveats[0] ?? "Flag set by the graph, not the model."}
+                      {stripMarkers(answer.caveats[0] ?? "") || "Flag set by the graph, not the model."}
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {chips.map((s) => (
-                      <span key={s.id} className="rounded-full bg-[#F6F4EE] px-2 py-[3px] font-mono text-[11px] text-[#4A4740]">
-                        {s.source_type} · {day(s.occurred_at)}
+                    {chips.map((c) => (
+                      <span key={c.id} className="rounded-full bg-[#F6F4EE] px-2 py-[3px] font-mono text-[11px] text-[#4A4740]">
+                        {c.label}
                       </span>
                     ))}
                   </div>
@@ -205,7 +205,7 @@ export function SearchPalette() {
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="flex flex-col gap-1 rounded-xl px-3.5 py-3 shadow-[0_0_0_1.5px_#2B59C3]">
                         <span className="text-[11.5px] font-medium text-[#2B59C3]">With MemoryMesh</span>
-                        <span className="font-mono text-[15px] font-semibold">{answer.answer_value ?? "no answer"}</span>
+                        <span className="font-mono text-[15px] font-semibold">{lead ?? "no answer"}</span>
                       </div>
                       <div className="flex flex-col gap-1 rounded-xl px-3.5 py-3 shadow-[0_0_0_1px_#E3DFD5]">
                         <span className="text-[11.5px] font-medium text-muted">RAG with dates</span>
