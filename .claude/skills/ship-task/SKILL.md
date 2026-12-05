@@ -32,7 +32,7 @@ whenever a step says STOP.
 
 ## 3. Tests first (red)
 
-- Use the **test-designer** subagent. Give it the task id, the case IDs and the spec sections.
+- Use the **test-designer** subagent, in the FOREGROUND (never `run_in_background`: a headless session that ends while a background agent runs loses its result). Give it the task id, the case IDs and the spec sections.
   It writes tests only, one or more per case, each marked `@pytest.mark.case("<ID>")`.
 - Run the new tests. They must fail because the code does not exist yet,
   not because of a typo or import error in the test. Fix the tests until that's true.
@@ -63,7 +63,7 @@ open the PR anyway with the line `Screenshot: pending (human)` in the body, labe
 
 ## 6. Self-review
 
-- Use the **reviewer** subagent with: the issue number, `git diff main...HEAD`, and the spec sections.
+- Use the **reviewer** subagent, in the FOREGROUND (never `run_in_background`), with: the issue number, `git diff main...HEAD`, and the spec sections.
 - If it returns CHANGES_REQUESTED, fix every blocker, re-run step 4's checks, and ask again.
   At most 2 review rounds; still blocked → STOP and report the blockers.
 
