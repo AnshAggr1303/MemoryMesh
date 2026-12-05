@@ -161,6 +161,7 @@ export function buildLane(
   };
 }
 
+// Heuristic: the history API carries no dependency link, so the first SUPERSEDE after the fact stands in for it.
 // Earliest decision of a type after `since`, across every lane (the dependency lives in another lane).
 function firstDecision(all: ExplainResult[], type: string, since: number): number | null {
   const ts = all.flatMap((r) => r.decisions.filter((d) => d.type === type).map((d) => t(d.created_at))).filter((x) => x > since);

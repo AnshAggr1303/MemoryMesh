@@ -30,18 +30,17 @@ describe("buildChips", () => {
 });
 
 describe("leadValue", () => {
-  // @case UI-SEARCH-CHIP-DATE-PAIRING
-  // (proposed case id UI-SEARCH-LEAD-PROD-VALUE; marker reused as instructed)
+  // @case UI-SEARCH-LEAD-PROD-VALUE
   it("leads with the first prod value even when a staging fact is cited first", () => {
     expect(leadValue([stagingCited, prodCited], "3.13")).toBe("3.12.4");
   });
 
-  // @case UI-SEARCH-CHIP-DATE-PAIRING
+  // @case UI-SEARCH-LEAD-PROD-VALUE
   it("falls back to the first cited fact when none is prod", () => {
     expect(leadValue([stagingCited], "x")).toBe("3.13");
   });
 
-  // @case UI-SEARCH-CHIP-DATE-PAIRING
+  // @case UI-SEARCH-LEAD-PROD-VALUE
   it("falls back to the answer value when nothing is cited", () => {
     expect(leadValue([], "3.12.4")).toBe("3.12.4");
     expect(leadValue([], null)).toBeNull();

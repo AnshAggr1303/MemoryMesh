@@ -2087,6 +2087,12 @@ UI-TIMELINE-LANE-LABEL-CONTEXT:
   given: "a lane whose context is prod"
   when: "its label is built"
   then: "the label always includes the context, for example 'Python · prod'"
+UI-SEARCH-LEAD-PROD-VALUE:
+  task: "8.9"
+  kind: rule
+  given: "an answer citing a staging fact first and a prod fact second"
+  when: "the Compare card picks its leading value"
+  then: "it shows the prod value (3.12.4), falling back to the first cited fact, then the answer value"
 
 # ---------- 7.8 injection-proof memory ----------
 SEC-INJECTION-TRUST-FROM-SOURCE-ONLY:
