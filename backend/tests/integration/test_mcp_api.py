@@ -6,6 +6,7 @@ HTTP, and a real MCP client talks to the server in-process. The seed is replayed
 
 import json
 from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
@@ -29,14 +30,19 @@ def seeded(neo4j_conn: dict[str, str]) -> Iterator[None]:
     yield
 
 
-@pytest.fixture
-async def mcp(seeded: None) -> AsyncIterator[Client]:
-    llm = AnswerOnlyClient(_reply("3.12.4", "payments-api runs Python 3.12.4 in prod [F1]", ["F1"]))
-    app = create_app(clock=FixedClock(NOW), embed=HashEmbedder(), llm=llm)
+@asynccontextmanager
+async def session(
+    api_key: str = TEST_API_KEY, llm: AnswerOnlyClient | None = None
+) -> AsyncIterator[Client]:
+    """App, MCP server and client in ONE task: anyio cancel scopes cannot be entered in a pytest
+    fixture's setup task and left in its teardown task, so no fixture holds the client."""
+    reply = _reply("3.12.4", "payments-api runs Python 3.12.4 in prod [F1]", ["F1"])
+    app = create_app(
+        clock=FixedClock(NOW), embed=HashEmbedder(), llm=llm or AnswerOnlyClient(reply)
+    )
     async with app.router.lifespan_context(app):
         http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://api")
-        server = build_server(McpConfig(api_key=TEST_API_KEY), http)
-        async with Client(server) as client:
+        async with Client(build_server(McpConfig(api_key=api_key), http)) as client:
             yield client
 
 
@@ -47,8 +53,9 @@ def data(result: Any) -> Any:
 
 @pytest.mark.integration
 @pytest.mark.case("MCP-RECALL-CITED")
-async def test_recall_answers_3_12_4_with_at_least_one_citation(mcp: Client) -> None:
-    out = data(await mcp.call_tool("recall", {"question": Q1}))
+async def test_recall_answers_3_12_4_with_at_least_one_citation(seeded: None) -> None:
+    async with session() as mcp:
+        out = data(await mcp.call_tool("recall", {"question": Q1}))
     assert out["value"] == "3.12.4"
     assert len(out["citations"]) >= 1
     cite = out["citations"][0]
@@ -57,9 +64,10 @@ async def test_recall_answers_3_12_4_with_at_least_one_citation(mcp: Client) -> 
 
 @pytest.mark.integration
 @pytest.mark.case("MCP-WHY-RETURNS-TRAIL")
-async def test_why_returns_the_decision_trail_with_rule_ids_in_order(mcp: Client) -> None:
-    fact_id = data(await mcp.call_tool("recall", {"question": Q1}))["citations"][0]["fact_id"]
-    out = data(await mcp.call_tool("why", {"fact_id": fact_id}))
+async def test_why_returns_the_decision_trail_with_rule_ids_in_order(seeded: None) -> None:
+    async with session() as mcp:
+        fact_id = data(await mcp.call_tool("recall", {"question": Q1}))["citations"][0]["fact_id"]
+        out = data(await mcp.call_tool("why", {"fact_id": fact_id}))
     trail = out["trail"]
     assert trail and all(d["rule_id"] for d in trail)
     assert [d["at"] for d in trail] == sorted(d["at"] for d in trail), "oldest decision first"
@@ -68,25 +76,24 @@ async def test_why_returns_the_decision_trail_with_rule_ids_in_order(mcp: Client
 
 @pytest.mark.integration
 @pytest.mark.case("MCP-WHY-RETURNS-TRAIL")
-async def test_history_of_python_runs_from_3_10_to_3_12_4(mcp: Client) -> None:
-    out = data(await mcp.call_tool("history", {"entity": "payments-api", "key": "runs_python"}))
+async def test_history_of_python_runs_from_3_10_to_3_12_4(seeded: None) -> None:
+    async with session() as mcp:
+        out = data(await mcp.call_tool("history", {"entity": "payments-api", "key": "runs_python"}))
     values = [f["value"] for f in out["histories"][0]["facts"]]
     assert any(v.endswith("3.12.4") for v in values) and any(v.endswith("3.10") for v in values)
 
 
 @pytest.mark.integration
 @pytest.mark.case("MCP-WHY-RETURNS-TRAIL")
-async def test_an_unknown_fact_is_a_clear_tool_error(mcp: Client) -> None:
-    result = await mcp.call_tool("why", {"fact_id": "no-such-fact"})
+async def test_an_unknown_fact_is_a_clear_tool_error(seeded: None) -> None:
+    async with session() as mcp:
+        result = await mcp.call_tool("why", {"fact_id": "no-such-fact"})
     assert result.is_error and "not found" in result.content[0].text
 
 
 @pytest.mark.integration
 @pytest.mark.case("MCP-AUTH-REQUIRED")
 async def test_a_wrong_key_is_refused_with_a_clear_error(seeded: None) -> None:
-    app = create_app(clock=FixedClock(NOW), embed=HashEmbedder(), llm=AnswerOnlyClient())
-    async with app.router.lifespan_context(app):
-        http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://api")
-        async with Client(build_server(McpConfig(api_key="wrong"), http)) as client:
-            result = await client.call_tool("recall", {"question": Q1})
+    async with session(api_key="wrong") as client:
+        result = await client.call_tool("recall", {"question": Q1})
     assert result.is_error and "rejected the API key" in result.content[0].text
