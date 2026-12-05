@@ -8,6 +8,10 @@
 # (PR and issue) and the loop carries on with the next ready task.
 set -uo pipefail
 
+# A headless `claude -p` session ends as soon as its last turn does; do not let it wait on (and
+# then lose) a background subagent. ship-task runs test-designer and reviewer in the foreground.
+export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
+
 ASK=1; MAX=99
 [[ "${1:-}" == "--yes" ]] && { ASK=0; MAX=${2:-99}; }
 
