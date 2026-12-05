@@ -2051,6 +2051,42 @@ UI-TIMELINE-LEARNED-BELIEF:
   given: "the seed decisions in recorded order, including the backfilled 3.11 correction on Apr 2"
   when: "the 'When learned' lane is built"
   then: "it shows what memory believed was CURRENT: 3.10, 3.12 (Mar 2), 3.12.4 (Mar 12), now; a backfilled fact is never the current belief; a marker at Apr 2 reads 'corrected history: 3.11 in Feb'"
+UI-GRAPH-SPLIT-COPY-LABEL:
+  task: "8.9"
+  kind: rule
+  given: "the seed graph, where a second 3.10 fact (valid from Feb 20) replaced 3.11"
+  when: "the graph view is derived"
+  then: "that copy is labelled 'Python 3.10 (after 3.11)' so it is not mistaken for the first 3.10"
+UI-GRAPH-REFINE-CHAIN:
+  task: "8.9"
+  kind: rule
+  given: "the seed graph: 3.12.4 refines 3.12, and 3.12.4 supersedes the second 3.10"
+  when: "the graph view is derived"
+  then: "the history chain reads 3.12.4 <- refined from 3.12 <- replaced 3.10 (copy) <- 3.11 <- 3.10, one chain with no direct 3.12.4 to 3.10 link"
+UI-GRAPH-RESOLVED-WON-OVER:
+  task: "8.9"
+  kind: rule
+  given: "a dispute where Postgres 16 won and Postgres 15 is rejected"
+  when: "the graph view is derived"
+  then: "the edge is drawn from 16 to 15 and labelled 'won over', not 'disputes'"
+UI-TIMELINE-FOO-REVIEW-SPLIT:
+  task: "8.9"
+  kind: rule
+  given: "foo (verified Jan 20, flagged needs_review when 3.10 was replaced on Mar 2)"
+  when: "the When true lane is built"
+  then: "two bars: grey 'verified' Jan 20 to Mar 2, then yellow 'needs review' from Mar 2 to the right edge"
+UI-TIMELINE-DISPUTE-BAND:
+  task: "8.9"
+  kind: rule
+  given: "the Postgres lane: DISPUTE decided Mar 20, RESOLVE decided Mar 22"
+  when: "the lane is built"
+  then: "a dispute band from Mar 20 to Mar 22 is part of the lane"
+UI-TIMELINE-LANE-LABEL-CONTEXT:
+  task: "8.9"
+  kind: rule
+  given: "a lane whose context is prod"
+  when: "its label is built"
+  then: "the label always includes the context, for example 'Python · prod'"
 
 # ---------- 7.8 injection-proof memory ----------
 SEC-INJECTION-TRUST-FROM-SOURCE-ONLY:
