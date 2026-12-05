@@ -49,6 +49,18 @@ function tipFor(f: FactView, kind: Kind): string {
   return `${word} · ${f.confidence.toFixed(2)}`;
 }
 
+// A value that came back after being replaced is a second fact; name what it followed.
+function labelFor(g: GraphState, f: FactView): string {
+  const base = `${NOUN[f.predicate] ?? ""} ${f.value}`.trim();
+  const twin = Object.values(g.facts).some(
+    (o) => o.id !== f.id && o.status !== "rejected" && o.predicate === f.predicate && o.context === f.context && o.value === f.value && (o.valid_from ?? "") < (f.valid_from ?? ""),
+  );
+  if (!twin) return base;
+  const e = Object.values(g.edges).find((x) => x.type === "SUPERSEDES" && x.from === f.id);
+  const prev = e ? g.facts[e.to] : undefined;
+  return prev ? `${base} (after ${prev.value})` : base;
+}
+
 export function deriveView(g: GraphState): { nodes: ViewNode[]; edges: ViewEdge[] } {
   const nodes: ViewNode[] = Object.entries(g.entities).map(([id, name]) => ({
     id,
@@ -61,14 +73,17 @@ export function deriveView(g: GraphState): { nodes: ViewNode[]; edges: ViewEdge[
   for (const f of Object.values(g.facts)) {
     const kind = factKind(f);
     const ctx = f.context && f.context !== "prod" ? ` · ${f.context}` : "";
-    nodes.push({ id: f.id, kind, label: `${NOUN[f.predicate] ?? ""} ${f.value}`.trim(), key: `${humanize(f.predicate)}${ctx}`, tip: tipFor(f, kind) });
+    nodes.push({ id: f.id, kind, label: labelFor(g, f), key: `${humanize(f.predicate)}${ctx}`, tip: tipFor(f, kind) });
   }
 
   const edges: ViewEdge[] = [];
   const older = new Set<string>(); // facts hanging off a newer one: no direct link to the entity
+  // A refinement supersedes through the fact it refined, so history reads as one chain.
+  const refines = new Map<string, string>();
+  for (const e of Object.values(g.edges)) if (e.type === "REFINES") refines.set(e.from, e.to);
   for (const [id, e] of Object.entries(g.edges)) {
     if (!hasFact(e.from) || !hasFact(e.to)) continue;
-    let source = e.from;
+    let source = e.type === "SUPERSEDES" && refines.has(e.from) && hasFact(refines.get(e.from)!) ? refines.get(e.from)! : e.from;
     let target = e.to;
     let label = "";
     let kind: ViewEdge["kind"] = "link";
@@ -78,7 +93,14 @@ export function deriveView(g: GraphState): { nodes: ViewNode[]; edges: ViewEdge[
       // stored loser → winner; drawn winner → loser so it reads "won over"
       [source, target] = [e.to, e.from];
       label = "won over";
-    } else if (e.type === "CONFLICTS_WITH") label = "disputes";
+    } else if (e.type === "CONFLICTS_WITH") {
+      // once resolved, the winner is drawn over the rejected loser
+      const loser = [e.from, e.to].find((x) => g.facts[x].status === "rejected");
+      if (loser) {
+        [source, target] = [loser === e.from ? e.to : e.from, loser];
+        label = "won over";
+      } else label = "disputes";
+    }
     else if (e.type === "SPLIT_FROM") label = "split from";
     else if (e.type === "DEPENDS_ON") {
       label = "verified on";
