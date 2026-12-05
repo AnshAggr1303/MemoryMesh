@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.config import DEFAULT_WORKSPACE
+from app.config import DEFAULT_CONTEXT, DEFAULT_WORKSPACE
 
 
 class TimeBasis(StrEnum):
@@ -98,7 +98,7 @@ class Claim(BaseModel):
     subject: str
     predicate: str
     object: str
-    context: str = "global"
+    context: str = DEFAULT_CONTEXT
     valid_from: datetime | None = None
     valid_to: datetime | None = None
     time_basis: TimeBasis = TimeBasis.implicit
