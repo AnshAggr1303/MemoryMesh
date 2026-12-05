@@ -17,6 +17,7 @@ DEFAULT_EMBED_MODEL = "gemini-embedding-001"
 # EmbeddingGemma (google/embeddinggemma-300m) is gated on Hugging Face: it needs a login, so a clean
 # clone could not start. bge-base is open, 768-d; set EMBED_LOCAL_MODEL to switch once licensed.
 DEFAULT_LOCAL_EMBED_MODEL = "BAAI/bge-base-en-v1.5"
+DEFAULT_CONTEXT = "prod"  # an unqualified service claim is about prod, so it supersedes prod facts
 DEFAULT_WORKSPACE = "default"  # scripts and tests use it; API keys pick the real one
 
 
