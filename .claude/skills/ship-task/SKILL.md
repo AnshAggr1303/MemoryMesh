@@ -23,14 +23,16 @@ whenever a step says STOP.
 ## 2. Prepare
 
 - `git status` must be clean; otherwise STOP.
-- `git switch main && git pull --ff-only`
-- `git switch -c task/<task-id>-<short-slug>`
+- Resume, do not restart: if a branch `task/<task-id>-*` already exists (`git branch -a --list "*task/<task-id>-*"`)
+  with commits ahead of main, `git switch` to it, `git merge origin/main`, and continue from that work
+  (read its commits and files first; fix what is broken, finish what is missing). Never discard it.
+- Otherwise: `git switch main && git pull --ff-only`, then `git switch -c task/<task-id>-<short-slug>`.
 - Read `CLAUDE.md`, then only the spec sections the issue lists in `docs/spec.md`,
   then each case for this task in `tests/cases.yaml`.
 
 ## 3. Tests first (red)
 
-- Use the **test-designer** subagent. Give it the task id, the case IDs and the spec sections.
+- Use the **test-designer** subagent, in the FOREGROUND (never `run_in_background`: a headless session that ends while a background agent runs loses its result). Give it the task id, the case IDs and the spec sections.
   It writes tests only, one or more per case, each marked `@pytest.mark.case("<ID>")`.
 - Run the new tests. They must fail because the code does not exist yet,
   not because of a typo or import error in the test. Fix the tests until that's true.
@@ -61,7 +63,7 @@ open the PR anyway with the line `Screenshot: pending (human)` in the body, labe
 
 ## 6. Self-review
 
-- Use the **reviewer** subagent with: the issue number, `git diff main...HEAD`, and the spec sections.
+- Use the **reviewer** subagent, in the FOREGROUND (never `run_in_background`), with: the issue number, `git diff main...HEAD`, and the spec sections.
 - If it returns CHANGES_REQUESTED, fix every blocker, re-run step 4's checks, and ask again.
   At most 2 review rounds; still blocked → STOP and report the blockers.
 
