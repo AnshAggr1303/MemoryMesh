@@ -9,6 +9,7 @@ import json
 from datetime import datetime
 from typing import Any
 
+from app.config import DEFAULT_CONTEXT
 from app.models import Episode, Predicate, ScoredFact
 from app.registry import Registry
 
@@ -25,7 +26,7 @@ Message (from {source_name}, a {source_type}, sent {sent}):
 Known entities (reuse these names when they match): {known_entities}
 Predicates:
 {predicate_lines}
-Contexts: {contexts}. Use "global" unless the message names an environment.
+Contexts: {contexts}. Use "{default_context}" unless the message names an environment.
 
 Time rules:
 - If the message states a date, use it. precision = day, month or year as written.
@@ -61,6 +62,7 @@ def build_extract_user(ep: Episode, known_entities: list[str], registry: Registr
         known_entities=", ".join(known_entities) if known_entities else "(none yet)",
         predicate_lines=lines,
         contexts=", ".join(registry.contexts),
+        default_context=DEFAULT_CONTEXT,
     )
 
 

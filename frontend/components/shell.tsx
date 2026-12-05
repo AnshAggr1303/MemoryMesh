@@ -14,7 +14,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       <SearchPalette />
       <ScopeSwitch />
       <Rail />
-      <main className="absolute inset-0 pl-[72px] pt-[76px]">{children}</main>
+      <main className="absolute inset-0 overflow-y-auto pl-[72px] pt-[76px]">{children}</main>
     </div>
   );
 }

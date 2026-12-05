@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useAsOf } from "@/lib/as-of";
 import { api } from "@/lib/api";
 import {
+  asOfMax,
   BAR_COLORS,
   buildLane,
   dayLabel,
@@ -46,9 +47,10 @@ export default function Page() {
         const list = [...keys.values()];
         const rows = await Promise.all(list.map((k) => api.history(k.entity, k.predicate, k.context)));
         const entities = new Set(list.map((k) => k.entity));
-        const draft = list.map((k, i) => buildLane(k, rows[i], 0, entities.size > 1));
+        const every = rows.flat();
+        const draft = list.map((k, i) => buildLane(k, rows[i], 0, entities.size > 1, every));
         const [, end] = domain(draft);
-        setLanes(list.map((k, i) => buildLane(k, rows[i], end, entities.size > 1)));
+        setLanes(list.map((k, i) => buildLane(k, rows[i], end, entities.size > 1, every)));
       } catch {
         setError("Could not reach the memory server.");
       }
@@ -58,7 +60,11 @@ export default function Page() {
   const range = useMemo<[number, number]>(() => (lanes ? domain(lanes) : [0, 1]), [lanes]);
   const [lo, hi] = range;
   const pct = (ms: number) => Math.min(100, Math.max(0, ((ms - lo) / (hi - lo)) * 100));
-  const cursor = asOf ? asOf.getTime() : hi;
+  // The slider stops at today; the axis may run a little past it.
+  const max = asOfMax(hi, Date.now());
+  const cursor = Math.min(asOf ? asOf.getTime() : max, max);
+  // Keep the pill inside the card at both ends.
+  const pillAt = Math.min(88, Math.max(12, pct(cursor)));
 
   // The headline lane is the first one, usually the Python version.
   const head = lanes?.find((l) => l.noun === "Python") ?? lanes?.[0];
@@ -115,8 +121,18 @@ export default function Page() {
                     backgroundSize: "25% 100%",
                   }}
                 >
+                  {side.bands.map((d) => (
+                    <span
+                      key={`${d.label}${d.from}`}
+                      title={`${d.label} ${dayLabel(d.from)} – ${dayLabel(d.to)}`}
+                      className="absolute inset-y-1 rounded-sm bg-[#E0A526]/20 ring-1 ring-[#E0A526]/50"
+                      style={{ left: `${pct(d.from)}%`, width: `${Math.max(pct(d.to) - pct(d.from), 0.8)}%` }}
+                    />
+                  ))}
                   {side.bars.map((b: Bar) => {
                     const [bg, fg] = BAR_COLORS[b.kind];
+                    const wide = pct(b.to) - pct(b.from) > 7; // narrow bars show the label on hover only
+                    const open = b.to >= hi;
                     return (
                       <div
                         key={b.id}
@@ -127,9 +143,12 @@ export default function Page() {
                           className="flex h-full items-center overflow-hidden rounded-md px-2"
                           style={{ background: bg }}
                         >
-                          <span className="whitespace-nowrap font-mono text-xs font-medium" style={{ color: fg }}>
-                            {b.label}
-                          </span>
+                          {wide && (
+                            <span className="whitespace-nowrap font-mono text-xs font-medium" style={{ color: fg }}>
+                              {b.label}
+                              {open && mode === "valid" ? " → today" : ""}
+                            </span>
+                          )}
                         </div>
                         <Tip>{b.tip}</Tip>
                       </div>
@@ -138,12 +157,12 @@ export default function Page() {
                   {side.marks.map((k) => (
                     <span
                       key={k.id}
-                      className="group absolute top-[22px] -translate-x-1/2"
+                      className="group absolute top-0 -translate-x-1/2"
                       style={{ left: `${pct(k.at)}%` }}
                     >
                       <span
                         aria-label={k.tip}
-                        className="block size-2.5 rotate-45 border-[1.5px] border-[#a3324a] bg-surface"
+                        className={cn("block size-2.5 rotate-45 border-[1.5px] bg-surface", k.kind === "correction" ? "border-[#2B59C3]" : "border-[#a3324a]")}
                       />
                       <Tip>{k.tip}</Tip>
                     </span>
@@ -169,7 +188,7 @@ export default function Page() {
               />
               <span
                 className="pointer-events-none absolute top-0 flex h-6 -translate-x-1/2 items-center whitespace-nowrap rounded-full bg-ink px-2.5 font-mono text-[11px] text-[#fbfaf6]"
-                style={{ left: `${pct(cursor)}%` }}
+                style={{ left: `${pillAt}%` }}
               >
                 {dayLabel(cursor)}
                 {head && headValue ? ` · ${head.noun} ${headValue}` : ""}
@@ -178,7 +197,7 @@ export default function Page() {
                 type="range"
                 aria-label="As of"
                 min={lo}
-                max={hi}
+                max={max}
                 step={DAY}
                 value={cursor}
                 onChange={(e) => setAsOf(new Date(Number(e.target.value)))}
@@ -189,7 +208,7 @@ export default function Page() {
         </div>
       )}
       <p className="text-xs text-muted">
-        Hover a bar for details · ◇ is a claim memory refused
+        Hover a bar for details · red ◇ is a claim memory refused · blue ◇ is history corrected later
         {asOf && (
           <>
             {" · "}

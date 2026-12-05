@@ -345,3 +345,17 @@ def test_replaying_twice_gives_identical_graph_and_decisions(
     again = replay_seed(neo4j_conn)
     assert _snapshot(again) == _snapshot(replayed), "fact snapshot differs between replays"
     assert again.decisions == replayed.decisions, "decisions differ between replays"
+
+
+@pytest.mark.integration
+@pytest.mark.case("CTX-GOLDEN-UNCHANGED")
+def test_default_context_change_leaves_seed_final_facts_identical_to_golden(
+    replayed: Replay,
+) -> None:
+    expected = load_expected()["final_facts"]
+    got = sorted(
+        (f["entity"] + "/" + f["predicate"], f["context"], f["value_norm"]) for f in replayed.facts
+    )
+    want = sorted((r["key"], r["context"], r["value"]) for r in expected)
+    assert got == want, "7.7 must not change any seed fact (key, context, value)"
+    test_final_facts_match_spec_table(replayed)

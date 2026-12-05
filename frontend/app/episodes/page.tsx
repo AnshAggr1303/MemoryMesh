@@ -156,8 +156,8 @@ export default function Page() {
                 >
                   <span className="size-[7px] shrink-0 rounded-full" style={{ background: op.color }} />
                   <span className="min-w-0 grow text-sm">{ep.text}</span>
-                  <span className="font-mono text-[11px] text-[#8E8A80]">{day(ep.occurred_at)}</span>
-                  <span className="w-[84px] text-right font-mono text-[11px]" style={{ color: op.color }}>
+                  <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-[#8E8A80]">{day(ep.occurred_at)}</span>
+                  <span className="w-[84px] shrink-0 whitespace-nowrap text-right font-mono text-[11px]" style={{ color: op.color }}>
                     {op.label}
                   </span>
                 </button>

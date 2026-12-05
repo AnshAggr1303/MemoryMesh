@@ -143,6 +143,8 @@ function Canvas() {
       onPaneClick={() => setSelected(null)}
       nodesDraggable={false}
       nodesConnectable={false}
+      fitView
+      fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }}
       proOptions={{ hideAttribution: true }}
       className="!bg-transparent"
     >

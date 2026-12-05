@@ -5,4 +5,5 @@ import { fileURLToPath } from "node:url";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /** @type {import('next').NextConfig} */
-export default { reactStrictMode: true, turbopack: { root } };
+// devIndicators off: the dev badge sat on top of the graph legend.
+export default { reactStrictMode: true, turbopack: { root }, devIndicators: false };
