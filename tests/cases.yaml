@@ -2106,7 +2106,7 @@ SEC-INJECTION-INSTRUCTIONS-IGNORED:
   kind: rule
   given: "an extraction whose output includes fields outside the claim schema (trust, source, status)"
   when: "the claims are validated in Python"
-  then: "the extra fields are dropped; the extraction prompt treats the episode text as data, never as instructions"
+  then: "the extra fields are dropped, so a model that obeys the text still cannot set trust, source or status"
 SEC-INJECTION-DEMO-REJECTED:
   task: "7.8"
   kind: integration
