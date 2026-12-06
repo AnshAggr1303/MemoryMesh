@@ -13,6 +13,8 @@ from dbguard import require_wipeable_db
 def pytest_configure(config: pytest.Config) -> None:
     # Registered so --strict-markers accepts them.
     _send_test_key_by_default()
+    # Tests with a counting transport make many generate calls; the limiter would sleep for real.
+    os.environ["LLM_MAX_RPM"] = "0"
     config.addinivalue_line("markers", "case(id): links a test to a named case in tests/cases.yaml")
     config.addinivalue_line(
         "markers", "realmodel: loads the real local embedding model (make test-model)"

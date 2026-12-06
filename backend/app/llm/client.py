@@ -9,6 +9,8 @@ import copy
 import hashlib
 import json
 import random
+import time
+from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
@@ -79,12 +81,16 @@ class LLMClient:
         *,
         transport: Transport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        clock: Callable[[], float] = time.monotonic,
         rng: Callable[[], float] = random.random,
         cfg: Thresholds = THRESHOLDS,
     ) -> None:
         self._settings = settings
         self._transport = transport
         self._sleep = sleep
+        self._clock = clock
+        self._slots: deque[float] = deque()  # start times of generate calls in the last minute
+        self._slot_lock = asyncio.Lock()
         self._rng = rng
         self._cfg = cfg
         self._cache: DiskCache | LayeredCache = _make_cache(settings)
@@ -160,7 +166,7 @@ class LLMClient:
         future.add_done_callback(_mark_retrieved)
         self._inflight[key] = future
         try:
-            value = await self._with_retry(fetch)
+            value = await self._with_retry(fetch, paced=kind == "generate")
             self._cache.put(key, kind, model, value)
             if not future.done():
                 future.set_result(value)
@@ -177,12 +183,31 @@ class LLMClient:
             if self._inflight.get(key) is future:
                 del self._inflight[key]
 
-    async def _with_retry(self, fetch: Callable[[Transport], Awaitable[Any]]) -> Any:
+    async def _take_slot(self) -> None:
+        """Wait until fewer than LLM_MAX_RPM generate calls started in the last 60 s."""
+        rpm = self._settings.llm_max_rpm
+        if rpm <= 0:
+            return
+        async with self._slot_lock:  # one waiter at a time keeps the order and the count exact
+            while True:
+                now = self._clock()
+                while self._slots and now - self._slots[0] >= 60.0:
+                    self._slots.popleft()
+                if len(self._slots) < rpm:
+                    self._slots.append(now)
+                    return
+                await self._sleep(self._slots[0] + 60.0 - now)
+
+    async def _with_retry(
+        self, fetch: Callable[[Transport], Awaitable[Any]], paced: bool = False
+    ) -> Any:
         last: TransientLLMError | None = None
         attempt = 0
         waited = 0.0  # seconds slept so far in this call
         while True:
             transport = self._require_transport()  # before any network attempt is counted
+            if paced:
+                await self._take_slot()
             self.network_calls += 1
             attempt += 1
             try:
