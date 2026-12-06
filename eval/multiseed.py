@@ -26,9 +26,16 @@ CATEGORIES = ["current", "as-of", "context", "conflict", "backfill", "dependency
 DEFAULT_OUT = ROOT / "eval" / "results_multiseed.md"
 DEFAULT_CACHE_DIR = ROOT / "eval" / "cache" / "multiseed"
 LABELS = {"memorymesh": "MemoryMesh", "baseline": "baseline"}
-DEV_SEEDS = (1337, 7, 42)  # the seeds the generator and the rules were developed against
+DEV_SEEDS = (
+    1337,
+    7,
+    42,
+)  # the seeds the generator and the rules were developed against
 HELDOUT_SEEDS = (2027, 99, 555)  # run only after the freeze, and only as held-out
-WATCHED = ("eval", "backend/app")  # a change here after the freeze invalidates the freeze
+WATCHED = (
+    "eval",
+    "backend/app",
+)  # a change here after the freeze invalidates the freeze
 
 
 @dataclass
@@ -37,7 +44,9 @@ class SeedResult:
     group: str  # "dev" | "heldout"
     planted: dict[str, tuple[int, int]]  # kind (and "overall") -> matched, total
     qa: dict[str, dict[str, Totals]]  # system -> category -> totals
-    caveat: dict[str, tuple[int, int]]  # system -> caveats present, caveat questions answered
+    caveat: dict[
+        str, tuple[int, int]
+    ]  # system -> caveats present, caveat questions answered
     stale: dict[str, tuple[int, int]]  # system -> stale answers, answered questions
 
 
@@ -142,7 +151,10 @@ def _group(title: str, results: list[SeedResult]) -> list[str]:
     agg = aggregate(results)
     seeds = ", ".join(str(r.seed) for r in results)
     lines = [f"## {title} ({seeds})", "", "### Question answering", ""]
-    lines += ["Pass rate over answered questions, per seed: mean ± sample sd (min-max).", ""]
+    lines += [
+        "Pass rate over answered questions, per seed: mean ± sample sd (min-max).",
+        "",
+    ]
     lines += ["| Category | MemoryMesh | baseline |", "| --- | --- | --- |"]
     for cat in [*CATEGORIES, "overall"]:
         cells = [
@@ -207,7 +219,9 @@ def _freeze_lines(held_seeds: str, meta: dict[str, Any]) -> list[str]:
     ]
 
 
-def render_multiseed(dev: list[SeedResult], heldout: list[SeedResult], meta: dict[str, Any]) -> str:
+def render_multiseed(
+    dev: list[SeedResult], heldout: list[SeedResult], meta: dict[str, Any]
+) -> str:
     dev_seeds = ", ".join(str(r.seed) for r in dev)
     held_seeds = ", ".join(str(r.seed) for r in heldout)
     lines = [
@@ -244,7 +258,9 @@ def json_path(md_path: Path) -> Path:
     return md_path.with_suffix(".json")
 
 
-def _stat_json(stat: Stat | None, per_seed: list[tuple[int, int]]) -> dict[str, Any] | None:
+def _stat_json(
+    stat: Stat | None, per_seed: list[tuple[int, int]]
+) -> dict[str, Any] | None:
     if stat is None:  # nobody answered: null, never 0%
         return None
     return {
@@ -273,11 +289,16 @@ def _group_json(results: list[SeedResult]) -> dict[str, Any]:
     return {
         "seeds": [r.seed for r in results],
         "qa": qa,
-        "errored": {s: sum(t.errored for r in results for t in r.qa[s].values()) for s in SYSTEMS},
+        "errored": {
+            s: sum(t.errored for r in results for t in r.qa[s].values())
+            for s in SYSTEMS
+        },
         "caveat": {s: [list(r.caveat[s]) for r in results] for s in SYSTEMS},
         "stale": {s: [list(r.stale[s]) for r in results] for s in SYSTEMS},
         "decision_match": {
-            k: _stat_json(agg.planted.get(k), [r.planted[k] for r in results if k in r.planted])
+            k: _stat_json(
+                agg.planted.get(k), [r.planted[k] for r in results if k in r.planted]
+            )
             for k in kinds
         },
     }
@@ -295,7 +316,10 @@ def render_report_json(
         "categories": CATEGORIES,
         "method": {k: meta.get(k, True if k == "frozen" else None) for k in keys},
         "notes": meta["notes"],
-        "groups": {"dev": _group_json(dev), "heldout": _group_json(heldout) if heldout else None},
+        "groups": {
+            "dev": _group_json(dev),
+            "heldout": _group_json(heldout) if heldout else None,
+        },
     }
     return json.dumps(report, indent=2) + "\n"
 
@@ -321,8 +345,22 @@ def _seeds(text: str) -> list[int]:
     return [int(x) for x in text.split(",") if x.strip()]
 
 
+def _embedder_label(configured: str) -> str:
+    """The embedder the run really used: the local model unless EMBED_PROVIDER=gemini."""
+    from app.config import get_settings
+
+    st = get_settings()
+    return (
+        f"{st.embed_local_model} (local)"
+        if st.embed_provider == "local"
+        else configured
+    )
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
     ap.add_argument("--dev", type=_seeds, required=True)
     ap.add_argument("--heldout", type=_seeds, default=[], help="omit until the freeze")
     ap.add_argument("--services", type=int, default=20)
@@ -332,7 +370,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--offline", action="store_true", help="never call the network")
     ap.add_argument("--freeze-commit", default=None)
-    ap.add_argument("--notes-file", type=Path, default=None, help="extra notes, one per line")
+    ap.add_argument(
+        "--notes-file", type=Path, default=None, help="extra notes, one per line"
+    )
     args = ap.parse_args(argv)
     shared = set(args.dev) & set(args.heldout)
     if shared:  # a held-out seed that was also a dev seed would not be held out
@@ -366,7 +406,11 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
     commit = (
         args.freeze_commit
         or subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
+            ["git", "rev-parse", "HEAD"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout.strip()
     )
     args.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -375,7 +419,9 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
     for group, seeds in (("dev", args.dev), ("heldout", args.heldout)):
         for seed in seeds:
             with tempfile.TemporaryDirectory(prefix=f"gen-{seed}-") as tmp:
-                world = generate.generate(seed, args.services, args.days, args.questions)
+                world = generate.generate(
+                    seed, args.services, args.days, args.questions
+                )
                 generate.write_world(world, Path(tmp))
                 run_args = harness.parse_args(
                     ["--set", "generated", "--gen-dir", tmp,
@@ -394,7 +440,9 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
     frozen = is_frozen()
     notes = ([FROZEN_NOTE] if frozen and args.heldout else []) + NOTES
     if args.notes_file:
-        notes += [ln.strip() for ln in args.notes_file.read_text().splitlines() if ln.strip()]
+        notes += [
+            ln.strip() for ln in args.notes_file.read_text().splitlines() if ln.strip()
+        ]
     meta = {
         "freeze_commit": commit,
         "frozen": frozen,
@@ -402,7 +450,7 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
         "days": args.days,
         "questions": args.questions,
         "llm_model": first.config.llm_model,
-        "embed_model": first.config.embed_model,
+        "embed_model": _embedder_label(first.config.embed_model),
         "notes": notes,
         "reproduce": (
             f"python eval/multiseed.py --dev {','.join(map(str, args.dev))} "
@@ -412,7 +460,9 @@ def main(argv: list[str] | None = None, *, transport: Any = None) -> int:
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render_multiseed(results["dev"], results["heldout"], meta))
-    json_path(args.out).write_text(render_report_json(results["dev"], results["heldout"], meta))
+    json_path(args.out).write_text(
+        render_report_json(results["dev"], results["heldout"], meta)
+    )
     print(f"wrote {args.out} and {json_path(args.out).name}")
     return 0
 
