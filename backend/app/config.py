@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     # EMBED_PROVIDER: an unknown value fails when settings load, i.e. at startup.
     embed_provider: Literal["local", "gemini"] = "local"
     embed_local_model: str = DEFAULT_LOCAL_EMBED_MODEL  # EMBED_LOCAL_MODEL
+    # LLM_MAX_RPM: generate calls per minute the client allows itself (free tier: 15); 0 = off.
+    llm_max_rpm: int = 12
     llm_cache_path: Path = SEED_CACHE_PATH  # the committed recording; read-only unless RECORD=1
     # Live calls land here (gitignored), read after the seed recording.
     llm_runtime_cache_path: Path = REPO_ROOT / ".cache" / "llm_cache.runtime.jsonl"
@@ -89,7 +91,9 @@ class Thresholds:
     LLM_RATE_LIMIT_ATTEMPTS: int = 6  # total tries when the last failure was a 429
     LLM_RATE_LIMIT_BASE_S: float = 2.0  # first wait; doubles each time, then jittered
     LLM_RATE_LIMIT_CAP_S: float = 30.0  # longest single computed wait
-    LLM_RATE_LIMIT_BUDGET_S: float = 60.0  # total time spent waiting; a longer hint gives up
+    LLM_RATE_LIMIT_BUDGET_S: float = (
+        65.0  # total waiting; a hint past it gives up (a per-minute quota says <=60)
+    )
     EMBED_DIM: int = 768  # must match the vector indexes in schema.cypher
     RRF_K: int = 60  # reciprocal-rank-fusion constant (spec 2F)
     RANK_EXPANSION_R: float = 0.3  # relevance of a fact reached only by DEPENDS_ON expansion

@@ -2258,3 +2258,29 @@ API-REPLAY-SEED:
   given: "an empty database"
   when: "POST /memory/replay-seed, twice"
   then: "the 11 seed episodes are stored and decided; the second call adds nothing"
+
+# ---------- LLM_MAX_RPM client-side limiter (free-tier 15 RPM) ----------
+LLM-MAX-RPM-WAITS:
+  task: "none"
+  kind: edge
+  given: "LLM_MAX_RPM=3 and four uncached generate calls in the same minute"
+  when: "the fourth call starts"
+  then: "it sleeps until the first call is 60 s old, then goes through (no 429, no failure); the first three do not wait"
+LLM-MAX-RPM-DEFAULT:
+  task: "none"
+  kind: edge
+  given: "no LLM_MAX_RPM in the environment, and then LLM_MAX_RPM=0"
+  when: "settings load"
+  then: "the default is 12 requests per minute; 0 switches the limiter off"
+LLM-MAX-RPM-CACHE-HITS-FREE:
+  task: "none"
+  kind: edge
+  given: "LLM_MAX_RPM=1 and the same prompt asked twice, plus an embedding call"
+  when: "the calls run"
+  then: "the cache hit and the embedding use no generate slot, so nothing sleeps"
+LLM-429-RETRY-AFTER-65:
+  task: "none"
+  kind: edge
+  given: "a 429 whose Retry-After is 62 s (a per-minute quota), and another of 70 s"
+  when: "generate_json is called"
+  then: "62 s is waited out and the call succeeds; 70 s gives up at once; the wait budget is 65 s"
