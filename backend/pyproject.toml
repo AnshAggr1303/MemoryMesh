@@ -14,6 +14,7 @@ dependencies = [
   "pydantic-settings>=2.3",
   "pyyaml>=6",
   "google-genai>=1.0",
+  "mcp>=2,<3",  # the MCP server (app.mcp_server); v2 renamed FastMCP to MCPServer
   "sentence-transformers>=5.0",  # local EmbeddingGemma (encode_query / encode_document)
 ]
 
@@ -27,6 +28,9 @@ dev = [
   "pyyaml>=6",
   "types-PyYAML",
 ]
+
+[project.scripts]
+memorymesh-mcp = "app.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["app*"]
