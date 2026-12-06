@@ -19,23 +19,23 @@
     "dependency"
   ],
   "method": {
-    "freeze_commit": "9c17a06c894d064c844a67486915e39657aa8dc5",
+    "freeze_commit": "724439ba6d25db845b8436263ee1f6f0886430f5",
     "frozen": false,
     "services": 20,
     "days": 180,
     "questions": 40,
     "llm_model": "gemini-3.5-flash-lite",
-    "embed_model": "gemini-embedding-001",
+    "embed_model": "BAAI/bge-base-en-v1.5 (local)",
     "reproduce": "python eval/multiseed.py --dev 1337,7 --services 20 --days 180 --questions 40"
   },
   "notes": [
     "Planted labels are written from the rule table at plant time; matching them is a check of the engine against the spec, and plants are steered away from ambiguous cases.",
     "Scoring is strict: a less specific answer (3.12 for 3.12.4) is wrong for both systems.",
     "A handful of seeds per group is a small sample: read the ranges, not just the means.",
-    "This report has the dev seeds 1337 and 7 only. Seed 42 and the held-out seeds (2027, 99, 555) are not in it: the Gemini free-tier daily embedding quota (1,000 requests) ran out while seed 42 was being ingested. Seeds 1337 and 7 finished (425 and 592 requests) and replay from their caches at no cost; no held-out seed has been run.",
-    "The dependency category is distorted by how its questions are phrased: \"Is X still verified on S prod?\" is a yes/no question, but the scorer compares the library name, so answers such as \"yes\" and \"No\" fail for both systems (most of the baseline's 0/6 is this artefact, and so are two of MemoryMesh's three misses per seed). The phrasing will be fixed before the held-out run, which means the dev seeds are re-run on the fixed generator.",
-    "One MemoryMesh miss per seed is real: on the question whose right answer is null (nothing verified yet) it answers a value from another service (15, 16) instead of null, because retrieval is not restricted to the service asked about when the parser names none and the answer model picks a nearby fact. The same happened on one pre-history as-of question in seed 7.",
-    "With two seeds per group the sample sd is just the spread of two numbers."
+    "Dev seeds only (1337, 7). Held-out seeds: not run, next step. Two seeds per group, so the spread is just the spread of two numbers.",
+    "Embeddings in this run are the local bge-base-en-v1.5 (EMBED_PROVIDER=local) for both systems; the earlier report used Gemini embeddings, so the two reports are not a like-for-like comparison.",
+    "Answers and parsing ran on Gemini (gemini-3.5-flash-lite) at LLM_MAX_RPM=12 with one worker; most calls replayed from the runtime cache (6 new LLM requests on seed 1337, 85 on seed 7), questions were not re-asked on a cache hit.",
+    "Both systems share episodes, embedder, model and answer prompt; only the memory layer differs."
   ],
   "groups": {
     "dev": {
@@ -63,9 +63,9 @@
             ]
           },
           "as-of": {
-            "mean": 0.95,
-            "spread": 0.07071067811865474,
-            "min": 0.9,
+            "mean": 1.0,
+            "spread": 0.0,
+            "min": 1.0,
             "max": 1.0,
             "n": 2,
             "per_seed": [
@@ -74,7 +74,7 @@
                 10
               ],
               [
-                9,
+                10,
                 10
               ]
             ]
@@ -131,35 +131,35 @@
             ]
           },
           "dependency": {
-            "mean": 0.5,
+            "mean": 0.8333333333333334,
             "spread": 0.0,
-            "min": 0.5,
-            "max": 0.5,
+            "min": 0.8333333333333334,
+            "max": 0.8333333333333334,
             "n": 2,
             "per_seed": [
               [
-                3,
+                5,
                 6
               ],
               [
-                3,
+                5,
                 6
               ]
             ]
           },
           "overall": {
-            "mean": 0.9125000000000001,
-            "spread": 0.017677669529663705,
-            "min": 0.9,
-            "max": 0.925,
+            "mean": 0.975,
+            "spread": 0.0,
+            "min": 0.975,
+            "max": 0.975,
             "n": 2,
             "per_seed": [
               [
-                37,
+                39,
                 40
               ],
               [
-                36,
+                39,
                 40
               ]
             ]
@@ -167,10 +167,10 @@
         },
         "baseline": {
           "current": {
-            "mean": 0.875,
-            "spread": 0.0,
+            "mean": 0.9375,
+            "spread": 0.08838834764831845,
             "min": 0.875,
-            "max": 0.875,
+            "max": 1.0,
             "n": 2,
             "per_seed": [
               [
@@ -178,20 +178,20 @@
                 8
               ],
               [
-                7,
+                8,
                 8
               ]
             ]
           },
           "as-of": {
-            "mean": 0.9,
-            "spread": 0.14142135623730948,
+            "mean": 0.8500000000000001,
+            "spread": 0.07071067811865474,
             "min": 0.8,
-            "max": 1.0,
+            "max": 0.9,
             "n": 2,
             "per_seed": [
               [
-                10,
+                9,
                 10
               ],
               [
@@ -218,14 +218,14 @@
             ]
           },
           "conflict": {
-            "mean": 0.875,
-            "spread": 0.1767766952966369,
+            "mean": 0.75,
+            "spread": 0.0,
             "min": 0.75,
-            "max": 1.0,
+            "max": 0.75,
             "n": 2,
             "per_seed": [
               [
-                8,
+                6,
                 8
               ],
               [
@@ -252,35 +252,35 @@
             ]
           },
           "dependency": {
-            "mean": 0.0,
+            "mean": 0.6666666666666666,
             "spread": 0.0,
-            "min": 0.0,
-            "max": 0.0,
+            "min": 0.6666666666666666,
+            "max": 0.6666666666666666,
             "n": 2,
             "per_seed": [
               [
-                0,
+                4,
                 6
               ],
               [
-                0,
+                4,
                 6
               ]
             ]
           },
           "overall": {
-            "mean": 0.7749999999999999,
-            "spread": 0.07071067811865474,
-            "min": 0.725,
-            "max": 0.825,
+            "mean": 0.85,
+            "spread": 0.0,
+            "min": 0.85,
+            "max": 0.85,
             "n": 2,
             "per_seed": [
               [
-                33,
+                34,
                 40
               ],
               [
-                29,
+                34,
                 40
               ]
             ]
@@ -326,7 +326,7 @@
         ],
         "baseline": [
           [
-            1,
+            3,
             40
           ],
           [

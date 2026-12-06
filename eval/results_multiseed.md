@@ -4,9 +4,9 @@
 
 - **Dev seeds** (1337, 7): the seeds the generator and the rules were developed against.
 - **Held-out seeds**: have not been run yet. They are run once, after the generator is frozen, and reported separately.
-- Commit at the time of this run (not a freeze): `9c17a06c894d064c844a67486915e39657aa8dc5`
+- Commit at the time of this run (not a freeze): `724439ba6d25db845b8436263ee1f6f0886430f5`
 - World per seed: 20 services, 180 days, 40 questions at most.
-- Models: gemini-3.5-flash-lite (answers and parsing), gemini-embedding-001 (embeddings).
+- Models: gemini-3.5-flash-lite (answers and parsing), BAAI/bge-base-en-v1.5 (local) (embeddings).
 - Both systems get the same episodes, embeddings, model and answer prompt; only the
   memory layer differs. A question whose LLM call failed is `errored`, retried once, and
   left out of the rates, never counted as wrong.
@@ -21,18 +21,18 @@ Pass rate over answered questions, per seed: mean ± sample sd (min-max).
 
 | Category | MemoryMesh | baseline |
 | --- | --- | --- |
-| current | 100.0% ± 0.0% (100.0%-100.0%) · 8/8, 8/8 | 87.5% ± 0.0% (87.5%-87.5%) · 7/8, 7/8 |
-| as-of | 95.0% ± 7.1% (90.0%-100.0%) · 10/10, 9/10 | 90.0% ± 14.1% (80.0%-100.0%) · 10/10, 8/10 |
+| current | 100.0% ± 0.0% (100.0%-100.0%) · 8/8, 8/8 | 93.8% ± 8.8% (87.5%-100.0%) · 7/8, 8/8 |
+| as-of | 100.0% ± 0.0% (100.0%-100.0%) · 10/10, 10/10 | 85.0% ± 7.1% (80.0%-90.0%) · 9/10, 8/10 |
 | context | 100.0% ± 0.0% (100.0%-100.0%) · 4/4, 4/4 | 100.0% ± 0.0% (100.0%-100.0%) · 4/4, 4/4 |
-| conflict | 100.0% ± 0.0% (100.0%-100.0%) · 8/8, 8/8 | 87.5% ± 17.7% (75.0%-100.0%) · 8/8, 6/8 |
+| conflict | 100.0% ± 0.0% (100.0%-100.0%) · 8/8, 8/8 | 75.0% ± 0.0% (75.0%-75.0%) · 6/8, 6/8 |
 | backfill | 100.0% ± 0.0% (100.0%-100.0%) · 4/4, 4/4 | 100.0% ± 0.0% (100.0%-100.0%) · 4/4, 4/4 |
-| dependency | 50.0% ± 0.0% (50.0%-50.0%) · 3/6, 3/6 | 0.0% ± 0.0% (0.0%-0.0%) · 0/6, 0/6 |
-| overall | 91.3% ± 1.8% (90.0%-92.5%) · 37/40, 36/40 | 77.5% ± 7.1% (72.5%-82.5%) · 33/40, 29/40 |
+| dependency | 83.3% ± 0.0% (83.3%-83.3%) · 5/6, 5/6 | 66.7% ± 0.0% (66.7%-66.7%) · 4/6, 4/6 |
+| overall | 97.5% ± 0.0% (97.5%-97.5%) · 39/40, 39/40 | 85.0% ± 0.0% (85.0%-85.0%) · 34/40, 34/40 |
 
 **errored** (excluded from every rate, never counted as wrong): MemoryMesh 0 · baseline 0
 
 **Caveat recall** (per seed): MemoryMesh 1/1, 1/1 · baseline 0/1, 0/1
-**Stale-answer rate** (per seed): MemoryMesh 0/40, 0/40 · baseline 1/40, 2/40
+**Stale-answer rate** (per seed): MemoryMesh 0/40, 0/40 · baseline 3/40, 2/40
 
 ### Decision match (planted vs actual)
 
@@ -53,10 +53,10 @@ Pass rate over answered questions, per seed: mean ± sample sd (min-max).
 - Planted labels are written from the rule table at plant time; matching them is a check of the engine against the spec, and plants are steered away from ambiguous cases.
 - Scoring is strict: a less specific answer (3.12 for 3.12.4) is wrong for both systems.
 - A handful of seeds per group is a small sample: read the ranges, not just the means.
-- This report has the dev seeds 1337 and 7 only. Seed 42 and the held-out seeds (2027, 99, 555) are not in it: the Gemini free-tier daily embedding quota (1,000 requests) ran out while seed 42 was being ingested. Seeds 1337 and 7 finished (425 and 592 requests) and replay from their caches at no cost; no held-out seed has been run.
-- The dependency category is distorted by how its questions are phrased: "Is X still verified on S prod?" is a yes/no question, but the scorer compares the library name, so answers such as "yes" and "No" fail for both systems (most of the baseline's 0/6 is this artefact, and so are two of MemoryMesh's three misses per seed). The phrasing will be fixed before the held-out run, which means the dev seeds are re-run on the fixed generator.
-- One MemoryMesh miss per seed is real: on the question whose right answer is null (nothing verified yet) it answers a value from another service (15, 16) instead of null, because retrieval is not restricted to the service asked about when the parser names none and the answer model picks a nearby fact. The same happened on one pre-history as-of question in seed 7.
-- With two seeds per group the sample sd is just the spread of two numbers.
+- Dev seeds only (1337, 7). Held-out seeds: not run, next step. Two seeds per group, so the spread is just the spread of two numbers.
+- Embeddings in this run are the local bge-base-en-v1.5 (EMBED_PROVIDER=local) for both systems; the earlier report used Gemini embeddings, so the two reports are not a like-for-like comparison.
+- Answers and parsing ran on Gemini (gemini-3.5-flash-lite) at LLM_MAX_RPM=12 with one worker; most calls replayed from the runtime cache (6 new LLM requests on seed 1337, 85 on seed 7), questions were not re-asked on a cache hit.
+- Both systems share episodes, embedder, model and answer prompt; only the memory layer differs.
 
 Reproduce:
 
