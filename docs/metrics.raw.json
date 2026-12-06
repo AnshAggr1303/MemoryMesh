@@ -1,0 +1,67 @@
+{
+  "latency": {
+    "remember_to_fact": {
+      "n": 10,
+      "p50_s": 1.65,
+      "p90_s": 2.29,
+      "min_s": 1.26,
+      "max_s": 2.29
+    },
+    "ask_to_answer": {
+      "n": 10,
+      "p50_s": 2.27,
+      "p90_s": 3.35,
+      "min_s": 2.02,
+      "max_s": 4.14
+    }
+  },
+  "tokens": {
+    "one_extraction (median of 10 remembers)": {
+      "llm_calls": 1,
+      "prompt": 554,
+      "output": 119,
+      "thinking": 0,
+      "total": 668
+    },
+    "one_question (median of 10 asks)": {
+      "llm_calls": 2,
+      "prompt": 604,
+      "output": 114,
+      "thinking": 0,
+      "total": 718
+    },
+    "compare_with_rag (search + baseline)": {
+      "memorymesh_search": {
+        "llm_calls": 2,
+        "prompt": 633,
+        "output": 85,
+        "thinking": 0,
+        "total": 718
+      },
+      "baseline_answer": {
+        "llm_calls": 1,
+        "prompt": 666,
+        "output": 169,
+        "thinking": 0,
+        "total": 835
+      },
+      "total": 1553,
+      "wall_s": 3.44
+    }
+  },
+  "environment": {
+    "llm_model": "gemini-3.5-flash-lite",
+    "embedder": "BAAI/bge-base-en-v1.5 (local, EMBED_PROVIDER=local)",
+    "neo4j": [
+      "Neo4j Kernel ['5.26.34'] community"
+    ],
+    "hardware": {
+      "cpu": "Apple M1",
+      "cores": 8,
+      "memory_gb": 8.0,
+      "os": "Darwin 25.5.0",
+      "python": "3.13.0"
+    },
+    "method": "in-process ASGI, one worker, ops paced 15 s apart, empty LLM cache"
+  }
+}
